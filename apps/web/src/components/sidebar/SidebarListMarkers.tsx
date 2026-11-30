@@ -8,6 +8,7 @@ import {
   sidebarMarkerId,
   type SidebarListMarker,
 } from "../Sidebar.logic";
+import type { ActiveDateMarker } from "../../custom-sidebar/activeDateGroups";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -111,7 +112,12 @@ export function SidebarDragBoundary(props: {
 }
 
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker:
+    | "pinned-header"
+    | "working-header"
+    | "snoozed-header"
+    | "settled-header"
+    | ActiveDateMarker;
   label: string;
   /** A muted trailing count. */
   count: number;
@@ -121,11 +127,15 @@ export function SidebarSectionHeader(props: {
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
   const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+    props.marker === "pinned-header"
+      ? "pinned"
+      : props.marker === "working-header"
+        ? "working"
+        : props.marker === "snoozed-header"
+          ? "snoozed"
+          : props.marker === "settled-header"
+            ? "settled"
+            : props.marker;
   return (
     <SortableSidebarMarker
       marker={props.marker}

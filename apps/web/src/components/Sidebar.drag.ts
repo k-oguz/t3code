@@ -8,6 +8,7 @@ import {
   type SidebarListMarker,
   type SidebarSection,
 } from "./Sidebar.logic";
+import { isActiveDateMarker } from "../custom-sidebar/activeDateGroups";
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 const hidden = { ...stationary, scaleY: 0 };
@@ -56,7 +57,17 @@ export function createSidebarCollisionDetection(
       if (pointer.x >= boundary.left && pointer.x <= boundary.right) {
         if (pointer.y < previousY && pointer.y <= boundary.bottom) boundarySection = "pinned";
         else if (pointer.y > previousY && pointer.y >= boundary.top) boundarySection = "active";
-        const nextHeader = (["working-header", "snoozed-header", "settled-header"] as const)
+        const workingIndex = items.findIndex(
+          (item) => item.kind === "marker" && item.marker === "working-header",
+        );
+        const dividerIndex = items.findIndex(
+          (item) => item.kind === "marker" && item.marker === "pinned-divider",
+        );
+        const bottomHeaders: readonly SidebarListMarker[] =
+          workingIndex !== -1 && dividerIndex !== -1 && workingIndex < dividerIndex
+            ? ["snoozed-header", "settled-header"]
+            : ["working-header", "snoozed-header", "settled-header"];
+        const nextHeader = bottomHeaders
           .map((marker) =>
             args.droppableContainers.find((container) => container.id === sidebarMarkerId(marker)),
           )
@@ -166,17 +177,82 @@ export function createSidebarSortingStrategy(input: {
       visible.push(routeKey);
     }
     groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
+    const workingIndex = items.findIndex(
+      (item) => item.kind === "marker" && item.marker === "working-header",
+    );
+    const dividerIndex = items.findIndex(
+      (item) => item.kind === "marker" && item.marker === "pinned-divider",
+    );
+    const workingBeforeActive =
+      workingIndex !== -1 && dividerIndex !== -1 && workingIndex < dividerIndex;
+    const isBottomShelfHeader = (item: SidebarListItem | undefined) =>
+      workingBeforeActive
+        ? item?.kind === "marker" &&
+          (item.marker === "snoozed-header" || item.marker === "settled-header")
+        : isShelfHeader(item);
+    const activeDateBucketByKey = new Map<string, SidebarListMarker>();
+    const activeDateMarkersInOrder: SidebarListMarker[] = [];
+    {
+      let currentDateMarker: SidebarListMarker | null = null;
+      for (const item of items) {
+        if (item.kind === "marker") {
+          if (isActiveDateMarker(item.marker)) {
+            currentDateMarker = item.marker;
+            activeDateMarkersInOrder.push(item.marker);
+          } else if (
+            item.marker === "snoozed-header" ||
+            item.marker === "settled-header" ||
+            (!workingBeforeActive && item.marker === "working-header")
+          ) {
+            currentDateMarker = null;
+          }
+        } else if (item.section === "active" && currentDateMarker !== null) {
+          activeDateBucketByKey.set(item.key, currentDateMarker);
+        }
+      }
+    }
     const projected: SidebarListItem[] = [];
     const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
     const section = (name: "active" | "settled") => {
+      if (name === "active" && activeDateMarkersInOrder.length > 0) {
+        if (groups.active.length === 0) {
+          marker("active-placeholder");
+          return;
+        }
+        const byBucket = new Map<SidebarListMarker, ThreadItem[]>();
+        const unbucketed: ThreadItem[] = [];
+        for (const item of groups.active) {
+          const bucket = activeDateBucketByKey.get(item.key);
+          if (bucket !== undefined) {
+            const list = byBucket.get(bucket);
+            if (list) list.push(item);
+            else byBucket.set(bucket, [item]);
+          } else {
+            unbucketed.push(item);
+          }
+        }
+        const firstBucket = activeDateMarkersInOrder[0];
+        for (const dateMarker of activeDateMarkersInOrder) {
+          const rows = byBucket.get(dateMarker) ?? [];
+          const extra = dateMarker === firstBucket ? unbucketed : [];
+          if (rows.length === 0 && extra.length === 0) continue;
+          marker(dateMarker);
+          projected.push(...extra, ...rows);
+        }
+        return;
+      }
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
     marker("pinned-header");
     projected.push(...groups.pinned);
+    if (workingBeforeActive && workingIndex !== -1) {
+      marker("working-header");
+      projected.push(...groups.working);
+    }
     marker("pinned-divider");
     section("active");
-    if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
+    if (!workingBeforeActive && workingIndex !== -1) {
       marker("working-header");
       projected.push(...groups.working);
     }
@@ -201,14 +277,16 @@ export function createSidebarSortingStrategy(input: {
       const moved = item.kind === "thread" && item.key === active.key;
       return item.kind === "marker" &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider")
-        ? labelHeight
+        ? rect && rect.height > 0
+          ? rect.height
+          : labelHeight
         : item.kind === "marker" && item.marker.endsWith("placeholder")
           ? slimHeight
           : moved
             ? fallback
             : (rect?.height ?? fallback);
     });
-    const firstShelf = items.findIndex(isShelfHeader);
+    const firstShelf = items.findIndex(isBottomShelfHeader);
     const shelfRect = rects[firstShelf];
     const beforeShelf = rects[firstShelf - 1];
     const lastRect = rects.at(-1);
@@ -222,7 +300,7 @@ export function createSidebarSortingStrategy(input: {
     const result = items.map(() => hidden);
     let top = rects[0].top;
     for (const [projectedIndex, item] of projected.entries()) {
-      if (isShelfHeader(item)) {
+      if (isBottomShelfHeader(item)) {
         top += shelfSpace;
         shelfSpace = 0;
       }

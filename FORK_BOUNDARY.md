@@ -31,14 +31,19 @@ Bu dosya ve klasörler yalnızca bu fork'a aittir; upstream güncellemelerinde k
 
 - `FORK_BOUNDARY.md` (bu dosya)
 - `T3 Custom Baslat.command` (çift tıklanabilir macOS başlatıcısı)
-- `apps/web/src/custom-sidebar/**` _(henüz oluşturulmadı — tüm özel sidebar kodu buraya yazılacak)_
+- `apps/web/src/custom-sidebar/**` (aktif sidebar gün grupları, akordeon raf durumu ve birim testleri)
 
 ## İzinli Upstream Kanca Dosyaları (Minimal Temas)
 
 Upstream dosyalarda yalnızca aşağıdaki minimal noktalara dokunulabilir. Bunun dışında bir upstream dosyasında çakışma çıkarsa otomatik varsayım yapma, dur ve bildir:
 
 - `apps/desktop/src/window/DesktopWindow.ts` (1 satır: `dev:desktop` açılışında otomatik DevTools penceresini yalnızca `T3CODE_OPEN_DEVTOOLS=1` verildiğinde açacak şekilde koruma)
-- Planlanan sidebar temas noktası: `apps/web/src/components/AppSidebarLayout.tsx` (özel sidebar / orijinal sidebar geçiş kancası — stok sidebar toggle'ı korunarak, mümkün olduğunca orijinal `SidebarThreadRow` ve aksiyonları yeniden kullanılarak).
+- Aktif sidebar akordeon + gün gruplama kancaları (Boring Sidebar'a dokunmadan, stok `SidebarThreadRow` ve `CollapsibleSectionHeader` yeniden kullanılarak):
+  - `apps/web/src/components/Sidebar.tsx` (katlanabilir `Pinned`, `Pinned` ile `Today` arasına alınan `Working`, gün gruplu aktif raflar)
+  - `apps/web/src/components/Sidebar.logic.ts` (tarih başlığı marker tipi + üstteki `Working` rafı için drop target döngüsü)
+  - `apps/web/src/components/Sidebar.drag.ts` (üstteki `Working` rafı, 32px `Pinned` raf başlığı ve tarih başlığı yükseklik projeksiyonu)
+  - `apps/web/src/components/sidebar/SidebarListMarkers.tsx` (`SidebarSectionHeader` için `pinned-header` ve `date-*` marker desteği)
+  - `apps/web/src/i18n/translations/*.json` (`Today`, `Yesterday`, `Last Week`, `Older` katalog girişleri)
 
 ## Güncelleme Yöntemi
 

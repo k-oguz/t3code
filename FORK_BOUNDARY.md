@@ -1,0 +1,47 @@
+# Fork Boundary & Sync Manifest
+
+Bu dosya, bu kişisel T3 Code fork'unun upstream (`pingdotgg/t3code`) ile çakışmadan ve orijinal T3 Code kurulumunu bozmadan nasıl yönetileceğini tanımlar. Fork üzerinde çalışan her AI ajan önce bu dosyayı okumalıdır.
+
+## Senkronizasyon Durumu
+
+- **Upstream:** `https://github.com/pingdotgg/t3code`
+- **Aktif özel dal:** `custom-sidebar`
+- **Temiz upstream aynası dalı:** `main` (bu dala asla özel commit atma)
+- **Son Senkronize Edilen Tag:** `v0.1.14-nightly.20261130.5479`
+- **Son Senkronizasyon Tarihi:** `2026-11-30`
+
+## İzolasyon ve Güvenlik Kuralları
+
+1. **İzole veri klasörü:** Bu fork her zaman `--home-dir "$HOME/.t3-custom"` ile çalıştırılır.
+2. **Orijinal T3 Code yasak bölgesi:** `$HOME/.t3`, `$HOME/.t3/userdata`, `$HOME/.t3/dev` ve `/Applications/T3 Code (Nightly).app` asla hedeflenmez.
+3. **Yasaklı komutlar:**
+   - `vp run start:desktop` (varsayılan `~/.t3/userdata` veritabanına bağlanabilir)
+   - `vp run dist:desktop:*` (ayrı App ID / profile / hardcoded home uygulanmadan çalıştırılamaz)
+   - `git push --force` / `--force-with-lease`
+4. **Düzenleme ortamı:** Bu fork üzerinde kod değişikliği ve güncelleme işleri fork'un kendi içinden değil, orijinal T3 Code Nightly veya harici bir terminal üzerinden yapılmalıdır (`dev:desktop` dosya değişince kendini yeniden başlatır).
+5. **Veritabanı kuralı:** T3 Code'un SQLite şemasına asla kolon/tablo eklenmez. Özel sidebar organizasyon verisi (klasörler, gruplar, sıralama) ayrı bir katmanda, `environmentId + threadId` anahtarıyla ve JSON dışa aktarım destekli saklanır.
+
+## İzinli Özel Dosyalar (Fork'a Ait)
+
+Bu dosya ve klasörler yalnızca bu fork'a aittir; upstream güncellemelerinde korunur:
+
+- `FORK_BOUNDARY.md` (bu dosya)
+- `T3 Custom Baslat.command` (çift tıklanabilir macOS başlatıcısı)
+- `apps/web/src/custom-sidebar/**` _(henüz oluşturulmadı — tüm özel sidebar kodu buraya yazılacak)_
+
+## İzinli Upstream Kanca Dosyaları (Minimal Temas)
+
+Upstream dosyalarda yalnızca aşağıdaki minimal noktalara dokunulabilir. Bunun dışında bir upstream dosyasında çakışma çıkarsa otomatik varsayım yapma, dur ve bildir:
+
+- _(Henüz hiçbir upstream dosyası değiştirilmedi.)_
+- Planlanan tek temas noktası: `apps/web/src/components/AppSidebarLayout.tsx` (özel sidebar / orijinal sidebar geçiş kancası — stok sidebar toggle'ı korunarak, mümkün olduğunca orijinal `SidebarThreadRow` ve aksiyonları yeniden kullanılarak).
+
+## Güncelleme Yöntemi
+
+Güncelleme için yerel `t3code-fork-sync` skill'ini kullan:
+
+1. Kod tag'i (`backup/pre-sync-...`) + `$HOME/.t3-custom` yedeği al.
+2. Geçici `sync/` worktree'sinde hedeflenen Nightly tag'ini merge et.
+3. Upstream sidebar diff kontrolü yap (`Sidebar*`, `AppSidebarLayout.tsx`).
+4. `vp i`, `vp run check:changed`, `@t3tools/web` build ve geçici `--home-dir` ile `--dry-run` izolasyon kontrolünü geçir.
+5. Ancak hepsi geçerse `custom-sidebar` dalına al.

@@ -60,6 +60,7 @@ import { shortcutModifierStore } from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import type { ActiveDateMarker } from "../custom-sidebar/activeDateGroups";
+import type { CustomSectionMarker } from "../custom-sidebar/customSectionsStore";
 
 export function shouldNavigateAfterThreadPark(input: {
   readonly threadKey: string;
@@ -226,7 +227,8 @@ export type SidebarListMarker =
   | "working-header"
   | "snoozed-header"
   | "settled-header"
-  | ActiveDateMarker;
+  | ActiveDateMarker
+  | CustomSectionMarker;
 
 export function sidebarMarkerId(marker: SidebarListMarker): string {
   return `${SIDEBAR_MARKER_PREFIX}${marker}`;
@@ -245,7 +247,8 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
     if (item.kind !== "marker") continue;
-    if (item.marker === "pinned-divider") section = "active";
+    if (item.marker === "pinned-divider" || item.marker === "active-placeholder")
+      section = "active";
     else if (item.marker === "working-header") section = "working";
     else if (item.marker === "snoozed-header") section = "snoozed";
     else if (item.marker === "settled-header") section = "settled";
@@ -283,7 +286,8 @@ export function resolveSidebarDropTarget(
   let currentSection: SidebarSection = "pinned";
   for (const item of moved) {
     if (item.kind === "marker") {
-      if (item.marker === "pinned-divider") currentSection = "active";
+      if (item.marker === "pinned-divider" || item.marker === "active-placeholder")
+        currentSection = "active";
       else if (item.marker === "working-header") currentSection = "working";
       else if (item.marker === "snoozed-header" || item.marker === "settled-header") break;
     } else if (currentSection === "pinned") pinnedOrder.push(item.key);

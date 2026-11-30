@@ -9,6 +9,10 @@ import {
   type SidebarSection,
 } from "./Sidebar.logic";
 import { isActiveDateMarker, type ActiveDateMarker } from "../custom-sidebar/activeDateGroups";
+import {
+  isCustomSectionMarker,
+  type CustomSectionMarker,
+} from "../custom-sidebar/customSectionsStore";
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 const hidden = { ...stationary, scaleY: 0 };
@@ -44,12 +48,12 @@ export function createSidebarCollisionDetection(
     options.items?.findIndex(
       (item) => item.kind === "marker" && item.marker === "working-header",
     ) ?? -1;
-  const dividerIndex =
+  const activePlaceholderIndex =
     options.items?.findIndex(
-      (item) => item.kind === "marker" && item.marker === "pinned-divider",
+      (item) => item.kind === "marker" && item.marker === "active-placeholder",
     ) ?? -1;
   const bottomHeaders: readonly SidebarListMarker[] =
-    workingIndex !== -1 && dividerIndex !== -1 && workingIndex < dividerIndex
+    workingIndex !== -1 && activePlaceholderIndex !== -1 && workingIndex < activePlaceholderIndex
       ? ["snoozed-header", "settled-header"]
       : ["working-header", "snoozed-header", "settled-header"];
   return (args) => {
@@ -107,7 +111,7 @@ export function createSidebarSortingStrategy(input: {
   enabled?: boolean;
   settledOrder: readonly string[];
   activeOrder?: readonly string[];
-  activeDropBucket?: ActiveDateMarker | null;
+  activeDropBucket?: ActiveDateMarker | CustomSectionMarker | null;
   settledExpanded: boolean;
   settledVisibleCount?: number;
   routeThreadKey?: string | null;
@@ -122,39 +126,57 @@ export function createSidebarSortingStrategy(input: {
   const workingIndex = items.findIndex(
     (item) => item.kind === "marker" && item.marker === "working-header",
   );
-  const dividerIndex = items.findIndex(
-    (item) => item.kind === "marker" && item.marker === "pinned-divider",
+  const activePlaceholderIndex = items.findIndex(
+    (item) => item.kind === "marker" && item.marker === "active-placeholder",
   );
-  const workingBeforeActive =
-    workingIndex !== -1 && dividerIndex !== -1 && workingIndex < dividerIndex;
+  const workingBeforeDateGroups =
+    workingIndex !== -1 && activePlaceholderIndex !== -1 && workingIndex < activePlaceholderIndex;
   const isBottomShelfHeader = (item: SidebarListItem | undefined) =>
-    workingBeforeActive
+    workingBeforeDateGroups
       ? item?.kind === "marker" &&
         (item.marker === "snoozed-header" || item.marker === "settled-header")
       : isShelfHeader(item);
+  const customSectionBucketByKey = new Map<string, SidebarListMarker>();
+  const customSectionMarkersInOrder: SidebarListMarker[] = [];
+  const customBucketsWithRows = new Set<SidebarListMarker>();
   const activeDateBucketByKey = new Map<string, SidebarListMarker>();
   const activeDateMarkersInOrder: SidebarListMarker[] = [];
-  const bucketsWithRows = new Set<SidebarListMarker>();
+  const dateBucketsWithRows = new Set<SidebarListMarker>();
   {
+    let currentCustomMarker: SidebarListMarker | null = null;
     let currentDateMarker: SidebarListMarker | null = null;
     for (const item of items) {
       if (item.kind === "marker") {
-        if (isActiveDateMarker(item.marker)) {
+        if (isCustomSectionMarker(item.marker)) {
+          currentCustomMarker = item.marker;
+          currentDateMarker = null;
+          customSectionMarkersInOrder.push(item.marker);
+        } else if (isActiveDateMarker(item.marker)) {
           currentDateMarker = item.marker;
+          currentCustomMarker = null;
           activeDateMarkersInOrder.push(item.marker);
         } else if (
+          item.marker === "working-header" ||
+          item.marker === "active-placeholder" ||
           item.marker === "snoozed-header" ||
-          item.marker === "settled-header" ||
-          (!workingBeforeActive && item.marker === "working-header")
+          item.marker === "settled-header"
         ) {
+          currentCustomMarker = null;
           currentDateMarker = null;
         }
-      } else if (item.section === "active" && currentDateMarker !== null) {
-        activeDateBucketByKey.set(item.key, currentDateMarker);
-        bucketsWithRows.add(currentDateMarker);
+      } else if (item.section === "active") {
+        if (currentCustomMarker !== null) {
+          customSectionBucketByKey.set(item.key, currentCustomMarker);
+          customBucketsWithRows.add(currentCustomMarker);
+        } else if (currentDateMarker !== null) {
+          activeDateBucketByKey.set(item.key, currentDateMarker);
+          dateBucketsWithRows.add(currentDateMarker);
+        }
       }
     }
   }
+  const hasGroupedActiveLayout =
+    customSectionMarkersInOrder.length > 0 || activeDateMarkersInOrder.length > 0;
   const hasSnoozedHeader = items.some(
     (item) => item.kind === "marker" && item.marker === "snoozed-header",
   );
@@ -221,48 +243,97 @@ export function createSidebarSortingStrategy(input: {
     groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
     const projected: SidebarListItem[] = [];
     const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
-    const section = (name: "active" | "settled") => {
-      if (name === "active" && activeDateMarkersInOrder.length > 0) {
-        const byBucket = new Map<SidebarListMarker, ThreadItem[]>();
-        const unbucketed: ThreadItem[] = [];
-        for (const item of groups.active) {
-          const bucket = activeDateBucketByKey.get(item.key);
-          if (bucket !== undefined) {
-            const list = byBucket.get(bucket);
-            if (list) list.push(item);
-            else byBucket.set(bucket, [item]);
-          } else {
-            unbucketed.push(item);
-          }
+    const emitBuckets = (
+      bucketMarkers: readonly SidebarListMarker[],
+      byBucket: ReadonlyMap<SidebarListMarker, ThreadItem[]>,
+      bucketsWithInitialRows: ReadonlySet<SidebarListMarker>,
+      extraBucket: SidebarListMarker | undefined,
+      extraRows: readonly ThreadItem[],
+    ) => {
+      for (const bucketMarker of bucketMarkers) {
+        const rows = byBucket.get(bucketMarker) ?? [];
+        const extra = bucketMarker === extraBucket ? extraRows : [];
+        // Keep collapsed headers (which had 0 visible rows at drag start) stationary instead
+        // of hiding them; only drop a bucket whose visible rows were all dragged out.
+        if (rows.length === 0 && extra.length === 0 && bucketsWithInitialRows.has(bucketMarker)) {
+          continue;
         }
-        const preferredDropBucket =
-          input.activeDropBucket != null &&
-          activeDateMarkersInOrder.includes(input.activeDropBucket)
-            ? input.activeDropBucket
-            : activeDateMarkersInOrder[0];
-        for (const dateMarker of activeDateMarkersInOrder) {
-          const rows = byBucket.get(dateMarker) ?? [];
-          const extra = dateMarker === preferredDropBucket ? unbucketed : [];
-          // Keep collapsed date headers (which had 0 visible rows at drag start) stationary instead
-          // of hiding them; only drop a bucket whose visible rows were all dragged out.
-          if (rows.length === 0 && extra.length === 0 && bucketsWithRows.has(dateMarker)) continue;
-          marker(dateMarker);
-          projected.push(...extra, ...rows);
-        }
-        return;
+        marker(bucketMarker);
+        projected.push(...extra, ...rows);
       }
+    };
+    const section = (name: "active" | "settled") => {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
     marker("pinned-header");
     projected.push(...groups.pinned);
-    if (workingBeforeActive && workingIndex !== -1) {
-      marker("working-header");
-      projected.push(...groups.working);
+    if (hasGroupedActiveLayout || workingBeforeDateGroups) {
+      const byCustomBucket = new Map<SidebarListMarker, ThreadItem[]>();
+      const byDateBucket = new Map<SidebarListMarker, ThreadItem[]>();
+      const unbucketed: ThreadItem[] = [];
+      for (const item of groups.active) {
+        const customBucket = customSectionBucketByKey.get(item.key);
+        if (customBucket !== undefined) {
+          const list = byCustomBucket.get(customBucket);
+          if (list) list.push(item);
+          else byCustomBucket.set(customBucket, [item]);
+          continue;
+        }
+        const dateBucket = activeDateBucketByKey.get(item.key);
+        if (dateBucket !== undefined) {
+          const list = byDateBucket.get(dateBucket);
+          if (list) list.push(item);
+          else byDateBucket.set(dateBucket, [item]);
+          continue;
+        }
+        unbucketed.push(item);
+      }
+      const dropInCustom =
+        input.activeDropBucket != null &&
+        customSectionMarkersInOrder.includes(input.activeDropBucket)
+          ? input.activeDropBucket
+          : undefined;
+      const dropInDate =
+        dropInCustom !== undefined
+          ? undefined
+          : input.activeDropBucket != null &&
+              activeDateMarkersInOrder.includes(input.activeDropBucket)
+            ? input.activeDropBucket
+            : activeDateMarkersInOrder[0];
+
+      marker("pinned-divider");
+      if (customSectionMarkersInOrder.length > 0) {
+        emitBuckets(
+          customSectionMarkersInOrder,
+          byCustomBucket,
+          customBucketsWithRows,
+          dropInCustom,
+          dropInCustom !== undefined ? unbucketed : [],
+        );
+      }
+      if (workingBeforeDateGroups && workingIndex !== -1) {
+        marker("working-header");
+        projected.push(...groups.working);
+      }
+      if (activeDateMarkersInOrder.length > 0) {
+        emitBuckets(
+          activeDateMarkersInOrder,
+          byDateBucket,
+          dateBucketsWithRows,
+          dropInDate,
+          dropInDate !== undefined ? unbucketed : [],
+        );
+      } else if (dropInCustom === undefined && unbucketed.length > 0) {
+        projected.push(...unbucketed);
+      } else if (customSectionMarkersInOrder.length === 0) {
+        marker("active-placeholder");
+      }
+    } else {
+      marker("pinned-divider");
+      section("active");
     }
-    marker("pinned-divider");
-    section("active");
-    if (!workingBeforeActive && workingIndex !== -1) {
+    if (!workingBeforeDateGroups && workingIndex !== -1) {
       marker("working-header");
       projected.push(...groups.working);
     }

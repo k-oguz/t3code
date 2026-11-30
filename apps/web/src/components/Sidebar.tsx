@@ -58,6 +58,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
+  type ContextMenuItem,
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
@@ -168,7 +169,25 @@ import {
   resolveActiveThreadActivityMs,
   resolveCollapsedPinnedDropTarget,
 } from "../custom-sidebar/activeDateGroups";
-import { useCustomActiveShelves } from "../custom-sidebar/useCustomSidebarShelves";
+import {
+  buildMoveToSectionContextMenuItem,
+  buildSectionHeaderContextMenuItems,
+  CUSTOM_SECTION_ACTION_MOVE_PREFIX,
+  CUSTOM_SECTION_ACTION_NEW,
+  CUSTOM_SECTION_ACTION_REMOVE,
+  customSectionMarker,
+  isCustomSectionContextAction,
+  isCustomSectionMarker,
+  type CustomSectionContextActionId,
+} from "../custom-sidebar/customSectionsStore";
+import {
+  CustomSectionNameDialogHost,
+  requestCustomSectionName,
+} from "../custom-sidebar/CustomSectionNameDialog";
+import {
+  useCustomActiveShelves,
+  type ActiveCustomSectionGroup,
+} from "../custom-sidebar/useCustomSidebarShelves";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
@@ -577,10 +596,15 @@ function useSidebarThreads(input: {
     expandCustomShelf,
     customShelfExpansionKey,
     visiblePinnedThreads,
-    visibleActiveThreads,
+    visibleCustomSectionThreads,
+    visibleDateActiveThreads,
+    activeCustomSections,
+    activeCustomSectionByMarker,
     activeDateGroups,
     activeDateGroupByMarker,
-    activeDateParentByThreadKey,
+    activeParentByThreadKey,
+    customSectionsState,
+    customSectionActions,
   } = customActiveShelves;
   const projectFolders =
     folderGroups === null
@@ -611,9 +635,10 @@ function useSidebarThreads(input: {
         });
   const orderedThreads = [
     ...visiblePinnedThreads,
+    ...(useCustomActiveLayout ? visibleCustomSectionThreads : []),
     ...(useCustomActiveLayout ? visibleWorkingThreads : []),
     ...(projectFolders === null
-      ? visibleActiveThreads
+      ? visibleDateActiveThreads
       : projectFolders.flatMap((folder) => folder.threads)),
     ...(useCustomActiveLayout ? [] : visibleWorkingThreads),
     ...visibleSnoozedThreads,
@@ -662,9 +687,13 @@ function useSidebarThreads(input: {
     expandCustomShelf,
     customShelfExpansionKey,
     visiblePinnedThreads,
+    activeCustomSections,
+    activeCustomSectionByMarker,
     activeDateGroups,
     activeDateGroupByMarker,
-    activeDateParentByThreadKey,
+    activeParentByThreadKey,
+    customSectionsState,
+    customSectionActions,
     projectFolders,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
@@ -1430,9 +1459,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     expandCustomShelf,
     customShelfExpansionKey,
     visiblePinnedThreads,
+    activeCustomSections,
+    activeCustomSectionByMarker,
     activeDateGroups,
     activeDateGroupByMarker,
-    activeDateParentByThreadKey,
+    activeParentByThreadKey,
+    customSectionsState,
+    customSectionActions,
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
@@ -2097,18 +2130,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(visiblePinnedThreads, "pinned");
     items.push(...pinnedRows);
-    if (projectFolders === null && workingThreads.length > 0) {
-      items.push({ kind: "marker", marker: "working-header" });
-      items.push(...rowsOf(visibleWorkingThreads, "working"));
-    }
     items.push({ kind: "marker", marker: "pinned-divider" });
-    items.push({ kind: "marker", marker: "active-placeholder" });
     if (projectFolders === null) {
+      for (const section of activeCustomSections) {
+        items.push({ kind: "marker", marker: section.marker });
+        items.push(...rowsOf(section.visibleThreads, "active"));
+      }
+      if (workingThreads.length > 0) {
+        items.push({ kind: "marker", marker: "working-header" });
+        items.push(...rowsOf(visibleWorkingThreads, "working"));
+      }
+      items.push({ kind: "marker", marker: "active-placeholder" });
       for (const group of activeDateGroups) {
         items.push({ kind: "marker", marker: group.marker });
         items.push(...rowsOf(group.visibleThreads, "active"));
       }
     } else {
+      items.push({ kind: "marker", marker: "active-placeholder" });
       const activeRows = rowsOf(activeThreads, "active");
       items.push(...activeRows);
       if (workingThreads.length > 0) {
@@ -2203,6 +2241,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         });
   const draggedActiveDropBucket = (() => {
     if (dragState === null || projectFolders !== null) return null;
+    const assignedSectionId = customSectionsState.threadSectionByKey[dragState.activeKey];
+    if (
+      assignedSectionId !== undefined &&
+      customSectionsState.sections.some((section) => section.id === assignedSectionId)
+    ) {
+      return customSectionMarker(assignedSectionId);
+    }
     const draggedThread = threadByKey.get(dragState.activeKey);
     if (draggedThread === undefined) return null;
     const projected = applySidebarThreadDrop(draggedThread, "active", dragState.occurredAt);
@@ -2323,16 +2368,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (plan.kind === "pin") {
       expandCustomShelf("pinned");
     } else if (plan.kind === "move-active") {
-      const projected = applySidebarThreadDrop(activeThread, "active", dropOccurredAt);
-      expandCustomShelf(
-        classifyActiveDateBucket(
-          customNowMs,
-          resolveActiveThreadActivityMs(
-            projected,
-            workingShelfEnabled ? inboxReturns.returnedAt : undefined,
+      const assignedSectionId = customSectionsState.threadSectionByKey[activeKey];
+      if (
+        assignedSectionId !== undefined &&
+        customSectionsState.sections.some((section) => section.id === assignedSectionId)
+      ) {
+        customSectionActions.expandSection(assignedSectionId);
+      } else {
+        const projected = applySidebarThreadDrop(activeThread, "active", dropOccurredAt);
+        expandCustomShelf(
+          classifyActiveDateBucket(
+            customNowMs,
+            resolveActiveThreadActivityMs(
+              projected,
+              workingShelfEnabled ? inboxReturns.returnedAt : undefined,
+            ),
           ),
-        ),
-      );
+        );
+      }
     }
     const drop = {
       key: activeKey,
@@ -2493,6 +2546,112 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const buildMoveToSectionMenuItemForKeys = (targetThreadKeys: readonly string[]) => {
+    const validIds = new Set(customSectionsState.sections.map((section) => section.id));
+    const currentSectionIds = new Set<string>();
+    let allInSameSectionId: string | null = null;
+    let sameChecked = false;
+    for (const key of targetThreadKeys) {
+      const assigned = customSectionsState.threadSectionByKey[key];
+      const normalized = assigned !== undefined && validIds.has(assigned) ? assigned : null;
+      if (normalized !== null) currentSectionIds.add(normalized);
+      if (!sameChecked) {
+        allInSameSectionId = normalized;
+        sameChecked = true;
+      } else if (allInSameSectionId !== normalized) {
+        allInSameSectionId = null;
+      }
+    }
+    return buildMoveToSectionContextMenuItem({
+      sections: customSectionsState.sections,
+      currentSectionIds,
+      allInSameSectionId,
+      labels: {
+        moveToSection: gt("Move to section"),
+        newSection: gt("New section"),
+        removeFromSection: gt("Remove from section"),
+      },
+    });
+  };
+
+  const applyCustomSectionAction = async (
+    actionId: string,
+    targetThreads: readonly EnvironmentThreadShell[],
+  ) => {
+    const targetKeys = targetThreads.map(threadShellKey);
+    if (targetKeys.length === 0) return;
+    if (actionId === CUSTOM_SECTION_ACTION_REMOVE) {
+      customSectionActions.removeThreads(targetKeys);
+      return;
+    }
+    if (actionId === CUSTOM_SECTION_ACTION_NEW) {
+      const name = await requestCustomSectionName({ mode: "create" });
+      if (!name) return;
+      customSectionActions.createAndAssign(name, targetKeys);
+    } else if (actionId.startsWith(CUSTOM_SECTION_ACTION_MOVE_PREFIX)) {
+      const sectionId = actionId.slice(CUSTOM_SECTION_ACTION_MOVE_PREFIX.length);
+      customSectionActions.assignThreads(sectionId, targetKeys);
+    } else {
+      return;
+    }
+    // Bring pinned/settled/snoozed threads back into Active so they appear in the chosen section.
+    for (const thread of targetThreads) {
+      const ref = scopeThreadRef(thread.environmentId, thread.id);
+      const key = threadShellKey(thread);
+      if (thread.pinnedAt != null) attemptUnpin(ref);
+      if (settledThreadKeysRef.current.has(key)) attemptUnsettle(ref);
+      if (snoozedThreadKeysRef.current.has(key)) attemptUnsnooze(ref);
+    }
+  };
+
+  const handleCustomSectionHeaderContextMenu = useStableCallback(
+    (section: ActiveCustomSectionGroup, event: ReactMouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const position = { x: event.clientX, y: event.clientY };
+      void (async () => {
+        const api = readLocalApi();
+        if (!api) return;
+        const clicked = await settlePromise(() =>
+          api.contextMenu.show(
+            buildSectionHeaderContextMenuItems({
+              index: section.index,
+              total: section.total,
+              labels: {
+                rename: gt("Rename section"),
+                moveUp: gt("Move up"),
+                moveDown: gt("Move down"),
+                deleteSection: gt("Delete section"),
+              },
+            }),
+            position,
+            event.button === 0 && event.clientX === 0 && event.clientY === 0 ? "keyboard" : "mouse",
+          ),
+        );
+        if (clicked._tag === "Failure" || clicked.value === null) return;
+        switch (clicked.value) {
+          case "rename": {
+            const nextName = await requestCustomSectionName({
+              mode: "rename",
+              initialName: section.name,
+            });
+            if (nextName) customSectionActions.renameSection(section.id, nextName);
+            return;
+          }
+          case "move-up":
+            customSectionActions.moveSection(section.id, "up");
+            return;
+          case "move-down":
+            customSectionActions.moveSection(section.id, "down");
+            return;
+          case "delete":
+            customSectionActions.deleteSection(section.id);
+            return;
+        }
+      })();
+    },
+  );
+
   const handleMultiSelectContextMenu = useStableCallback(
     async (position: { x: number; y: number }, source: ContextMenuSource) => {
       const api = readLocalApi();
@@ -2596,6 +2755,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   },
                 ]
               : []),
+            ...(!boringSidebarEnabled ? [buildMoveToSectionMenuItemForKeys(threadKeys)] : []),
             {
               id: "delete",
               label: gt("Delete ({count})", { count }),
@@ -2608,6 +2768,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (isCustomSectionContextAction(clicked.value)) {
+        await applyCustomSectionAction(clicked.value, selectedThreads);
+        return;
+      }
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads
@@ -2867,53 +3031,64 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 projectRef.projectId === thread.projectId,
             ),
           ) ?? null;
+        const baseMenuItems = buildThreadActionMenuItems({
+          canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
+          canTriage: threadTriagePermitted(threadRef.environmentId),
+          branch: thread.branch ?? null,
+          // An archived project is not a filter choice.
+          projectFilter:
+            threadProjectGroup && !threadProjectGroup.archived
+              ? {
+                  label: threadProjectGroup.displayName,
+                  isActive: projectScopeKeys.includes(threadProjectGroup.projectKey),
+                }
+              : null,
+          isPinned,
+          isSettled,
+          autoSettleEnabled: thread.autoSettleDisabledAt == null,
+          isSnoozed,
+          canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+          isRegeneratingTitle,
+          isRunning: !threadRuntimeCanArchive(thread.runtime),
+          hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
+          canShareWithGuest: appAtomRegistry.get(canShareWithGuestAtom(threadRef.environmentId)),
+          canContinueElsewhere:
+            threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
+          canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+          canRename: !fromSearch,
+          supports: {
+            settlement: configLoaded,
+            autoSettleOptOut: supportsAutoSettleOptOut,
+            snooze: configLoaded,
+            pinning: configLoaded,
+            titleRegeneration: configLoaded,
+          },
+          snoozePresets,
+        });
+        const threadMenuItems: ContextMenuItem<
+          (typeof baseMenuItems)[number]["id"] | CustomSectionContextActionId
+        >[] = boringSidebarEnabled
+          ? [...baseMenuItems]
+          : (() => {
+              const sectionItem = buildMoveToSectionMenuItemForKeys([threadKey]);
+              const archiveIdx = baseMenuItems.findIndex(
+                (item) => item.id === "archive" || item.id === "delete",
+              );
+              if (archiveIdx === -1) return [...baseMenuItems, sectionItem];
+              return [
+                ...baseMenuItems.slice(0, archiveIdx),
+                sectionItem,
+                ...baseMenuItems.slice(archiveIdx),
+              ];
+            })();
         const clicked = await settlePromise(() =>
-          api.contextMenu.show(
-            buildThreadActionMenuItems({
-              canOperate: readEnvironmentScope(
-                threadRef.environmentId,
-                AuthOrchestrationOperateScope,
-              ),
-              canTriage: threadTriagePermitted(threadRef.environmentId),
-              branch: thread.branch ?? null,
-              // An archived project is not a filter choice.
-              projectFilter:
-                threadProjectGroup && !threadProjectGroup.archived
-                  ? {
-                      label: threadProjectGroup.displayName,
-                      isActive: projectScopeKeys.includes(threadProjectGroup.projectKey),
-                    }
-                  : null,
-              isPinned,
-              isSettled,
-              autoSettleEnabled: thread.autoSettleDisabledAt == null,
-              isSnoozed,
-              canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
-              isRegeneratingTitle,
-              isRunning: !threadRuntimeCanArchive(thread.runtime),
-              hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
-              canShareWithGuest: appAtomRegistry.get(
-                canShareWithGuestAtom(threadRef.environmentId),
-              ),
-              canContinueElsewhere:
-                threadCanStartHandoff(thread.handoff) &&
-                readCanMoveThreads(threadRef.environmentId),
-              canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-              canRename: !fromSearch,
-              supports: {
-                settlement: configLoaded,
-                autoSettleOptOut: supportsAutoSettleOptOut,
-                snooze: configLoaded,
-                pinning: configLoaded,
-                titleRegeneration: configLoaded,
-              },
-              snoozePresets,
-            }),
-            position,
-            source,
-          ),
+          api.contextMenu.show(threadMenuItems, position, source),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (isCustomSectionContextAction(clicked.value)) {
+          await applyCustomSectionAction(clicked.value, [thread]);
+          return;
+        }
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3710,7 +3885,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             (section === "pinned" && projectFolders === null
                               ? "shelf:pinned"
                               : section === "active" && projectFolders === null
-                                ? activeDateParentByThreadKey.get(threadKey)
+                                ? activeParentByThreadKey.get(threadKey)
                                 : section === "working" ||
                                     section === "snoozed" ||
                                     section === "settled"
@@ -3992,7 +4167,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         default:
-                          if (isActiveDateMarker(item.marker)) {
+                          if (isCustomSectionMarker(item.marker)) {
+                            const customSection = activeCustomSectionByMarker.get(item.marker);
+                            if (customSection !== undefined) {
+                              items.push(
+                                <SidebarSectionHeader
+                                  key={customSection.marker}
+                                  marker={customSection.marker}
+                                  label={customSection.name}
+                                  count={customSection.threads.length}
+                                  onContextMenu={(event) =>
+                                    handleCustomSectionHeaderContextMenu(customSection, event)
+                                  }
+                                  toggle={{
+                                    expanded: customSection.expanded,
+                                    onToggle: () =>
+                                      customSectionActions.toggleExpanded(customSection.id),
+                                  }}
+                                />,
+                              );
+                            }
+                          } else if (isActiveDateMarker(item.marker)) {
                             const group = activeDateGroupByMarker.get(item.marker);
                             if (group !== undefined) {
                               items.push(
@@ -4001,6 +4196,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   marker={group.marker}
                                   label={group.label}
                                   count={group.threads.length}
+                                  prominent={group.id === "today"}
                                   toggle={{
                                     expanded: group.expanded,
                                     onToggle: () => toggleActiveDateGroup(group.id),
@@ -4050,6 +4246,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter />
+      <CustomSectionNameDialogHost />
     </SidebarFolderDrop>
   );
 }

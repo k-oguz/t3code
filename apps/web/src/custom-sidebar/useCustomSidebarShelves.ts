@@ -7,10 +7,16 @@ import {
   DEFAULT_CUSTOM_SIDEBAR_SHELF_EXPANDED,
   groupActiveThreadsByDate,
   parseNowMinuteMs,
+  resolveActiveThreadActivityMs,
   type ActiveDateBucketId,
   type ActiveDateGroup,
   type CustomSidebarShelfId,
 } from "./activeDateGroups";
+import {
+  customSectionMarker,
+  useCustomSectionsStore,
+  type CustomSectionMarker,
+} from "./customSectionsStore";
 
 const CUSTOM_SIDEBAR_SHELVES_STORAGE_KEY = "t3code:custom-sidebar-shelves:v1";
 const CustomSidebarShelvesSchema = Schema.Record(Schema.String, Schema.Boolean);
@@ -20,6 +26,17 @@ const ALL_SHELF_IDS: readonly CustomSidebarShelfId[] = ["pinned", ...ACTIVE_DATE
 
 export interface ActiveDateShelfGroup extends ActiveDateGroup<EnvironmentThreadShell> {
   readonly expanded: boolean;
+  readonly visibleThreads: readonly EnvironmentThreadShell[];
+}
+
+export interface ActiveCustomSectionGroup {
+  readonly id: string;
+  readonly marker: CustomSectionMarker;
+  readonly name: string;
+  readonly index: number;
+  readonly total: number;
+  readonly expanded: boolean;
+  readonly threads: readonly EnvironmentThreadShell[];
   readonly visibleThreads: readonly EnvironmentThreadShell[];
 }
 
@@ -68,6 +85,7 @@ export function useCustomActiveShelves(input: {
 }) {
   const gt = useGT();
   const shelves = useCustomSidebarShelves();
+  const customSections = useCustomSectionsStore();
   const {
     enabled,
     nowMinute,
@@ -88,8 +106,59 @@ export function useCustomActiveShelves(input: {
   const pinnedShelfExpanded = enabled ? shelves.isExpanded("pinned") : true;
   const visiblePinnedThreads = pinnedShelfExpanded ? pinnedThreads : routeOnly(pinnedThreads);
 
+  const validSectionIds = new Set(customSections.state.sections.map((section) => section.id));
+  const threadsBySectionId = new Map<string, EnvironmentThreadShell[]>();
+  const dateEligibleActiveThreads: EnvironmentThreadShell[] = [];
+
+  if (enabled) {
+    for (const thread of activeThreads) {
+      const assignedSectionId = customSections.state.threadSectionByKey[threadKeyOf(thread)];
+      if (assignedSectionId !== undefined && validSectionIds.has(assignedSectionId)) {
+        const list = threadsBySectionId.get(assignedSectionId);
+        if (list) list.push(thread);
+        else threadsBySectionId.set(assignedSectionId, [thread]);
+      } else {
+        dateEligibleActiveThreads.push(thread);
+      }
+    }
+  }
+
+  const totalDefinedSections = customSections.state.sections.length;
+  const activeCustomSections: ActiveCustomSectionGroup[] = [];
+  if (enabled) {
+    for (let index = 0; index < customSections.state.sections.length; index += 1) {
+      const definition = customSections.state.sections[index]!;
+      const rawThreads = threadsBySectionId.get(definition.id);
+      if (!rawThreads || rawThreads.length === 0) continue;
+      const sortedThreads = rawThreads
+        .map((thread, rowIndex) => ({
+          thread,
+          activityMs: resolveActiveThreadActivityMs(thread, observedReturnAt),
+          rowIndex,
+        }))
+        .toSorted(
+          (left, right) => right.activityMs - left.activityMs || left.rowIndex - right.rowIndex,
+        )
+        .map((entry) => entry.thread);
+      activeCustomSections.push({
+        id: definition.id,
+        marker: customSectionMarker(definition.id),
+        name: definition.name,
+        index,
+        total: totalDefinedSections,
+        expanded: definition.expanded,
+        threads: sortedThreads,
+        visibleThreads: definition.expanded ? sortedThreads : routeOnly(sortedThreads),
+      });
+    }
+  }
+
+  const activeCustomSectionByMarker = new Map(
+    activeCustomSections.map((section) => [section.marker, section] as const),
+  );
+
   const activeDateGroups: readonly ActiveDateShelfGroup[] = enabled
-    ? groupActiveThreadsByDate(activeThreads, {
+    ? groupActiveThreadsByDate(dateEligibleActiveThreads, {
         nowMs,
         labels: {
           today: gt("Today", { $context: "sidebar date group" }),
@@ -111,15 +180,28 @@ export function useCustomActiveShelves(input: {
   const activeDateGroupByMarker = new Map(
     activeDateGroups.map((group) => [group.marker, group] as const),
   );
-  const activeDateParentByThreadKey = new Map<string, string>();
-  for (const group of activeDateGroups) {
-    for (const thread of group.visibleThreads) {
-      activeDateParentByThreadKey.set(threadKeyOf(thread), `shelf:${group.marker}`);
+  const activeParentByThreadKey = new Map<string, string>();
+  for (const section of activeCustomSections) {
+    for (const thread of section.visibleThreads) {
+      activeParentByThreadKey.set(threadKeyOf(thread), `shelf:${section.marker}`);
     }
   }
-  const visibleActiveThreads = enabled
+  for (const group of activeDateGroups) {
+    for (const thread of group.visibleThreads) {
+      activeParentByThreadKey.set(threadKeyOf(thread), `shelf:${group.marker}`);
+    }
+  }
+
+  const visibleCustomSectionThreads = enabled
+    ? activeCustomSections.flatMap((section) => section.visibleThreads)
+    : [];
+  const visibleDateActiveThreads = enabled
     ? activeDateGroups.flatMap((group) => group.visibleThreads)
     : activeThreads;
+
+  const customSectionExpansionKey = customSections.state.sections
+    .map((section) => `${section.id}:${section.expanded ? "1" : "0"}`)
+    .join(",");
 
   return {
     nowMs,
@@ -127,11 +209,25 @@ export function useCustomActiveShelves(input: {
     togglePinnedShelf: () => shelves.toggleShelf("pinned"),
     toggleActiveDateGroup: (id: ActiveDateBucketId) => shelves.toggleShelf(id),
     expandCustomShelf: shelves.expandShelf,
-    customShelfExpansionKey: shelves.expansionKey,
+    customShelfExpansionKey: `${shelves.expansionKey}|${customSectionExpansionKey}`,
     visiblePinnedThreads,
-    visibleActiveThreads,
+    visibleCustomSectionThreads,
+    visibleDateActiveThreads,
+    activeCustomSections,
+    activeCustomSectionByMarker,
     activeDateGroups,
     activeDateGroupByMarker,
-    activeDateParentByThreadKey,
+    activeParentByThreadKey,
+    customSectionsState: customSections.state,
+    customSectionActions: {
+      createAndAssign: customSections.createAndAssign,
+      assignThreads: customSections.assignThreads,
+      removeThreads: customSections.removeThreads,
+      toggleExpanded: customSections.toggleExpanded,
+      expandSection: customSections.expandSection,
+      renameSection: customSections.renameSection,
+      deleteSection: customSections.deleteSection,
+      moveSection: customSections.moveSection,
+    },
   };
 }

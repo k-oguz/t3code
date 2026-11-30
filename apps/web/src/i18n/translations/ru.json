@@ -13283,5 +13283,19 @@
   "25f547c5f38d083b": "Today",
   "4ce330d2b8d2e2f2": "Yesterday",
   "f4ba0ac05f72614f": "Last Week",
-  "c76a9b4ac5763e16": "Older"
+  "c76a9b4ac5763e16": "Older",
+  "53215a0961be77a6": "Move to section",
+  "73a4bafa48c244aa": "New section",
+  "5fd5eaf0499d5247": "Remove from section",
+  "74f489e47ca59e05": "Rename section",
+  "035b0115bf807d00": "Move up",
+  "2b6c4d8b81e325b5": "Move down",
+  "cd9047bb4c235453": "Delete section",
+  "940825f1ebac5c2a": "e.g. Later, Problems, UI",
+  "7c95a36da22a5eff": "New section",
+  "e0d0ac58b0ddb151": "Rename section",
+  "dc69b522d0688cc8": "Group threads under a collapsible sidebar section.",
+  "e327f850aabce819": "Update the display name for this sidebar section.",
+  "2d6d895db05983bf": "Section name",
+  "baaf07d893736ec8": "Create"
 }

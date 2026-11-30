@@ -1,7 +1,7 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type ReactNode, useLayoutEffect } from "react";
+import { type MouseEventHandler, type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
@@ -9,6 +9,7 @@ import {
   type SidebarListMarker,
 } from "../Sidebar.logic";
 import type { ActiveDateMarker } from "../../custom-sidebar/activeDateGroups";
+import type { CustomSectionMarker } from "../../custom-sidebar/customSectionsStore";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -117,13 +118,16 @@ export function SidebarSectionHeader(props: {
     | "working-header"
     | "snoozed-header"
     | "settled-header"
-    | ActiveDateMarker;
+    | ActiveDateMarker
+    | CustomSectionMarker;
   label: string;
   /** A muted trailing count. */
   count: number;
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
+  prominent?: boolean;
+  onContextMenu?: MouseEventHandler<HTMLButtonElement>;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
   const shelf =
@@ -145,8 +149,17 @@ export function SidebarSectionHeader(props: {
       <CollapsibleSectionHeader
         data-sidebar-row={`shelf:${shelf}`}
         onClick={props.toggle.onToggle}
+        onContextMenu={props.onContextMenu}
         expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
+        tone={
+          props.isDropTarget
+            ? "accent"
+            : props.dragging
+              ? "emphasized"
+              : props.prominent
+                ? "strong"
+                : "muted"
+        }
         data-testid={`sidebar-${shelf}-shelf-toggle`}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >

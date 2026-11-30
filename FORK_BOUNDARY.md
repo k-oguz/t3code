@@ -15,7 +15,7 @@ Bu dosya, bu kişisel T3 Code fork'unun upstream (`pingdotgg/t3code`) ile çakı
 1. **İzole veri yolları (ikisi birlikte yedeklenir):**
    - Backend verisi: `$HOME/.t3-custom` (`--home-dir "$HOME/.t3-custom"` ile zorunlu)
    - Electron renderer profili (`localStorage` / `IndexedDB`): `$HOME/Library/Application Support/t3code-dev` (orijinal Nightly'nin `t3code-v2` profilinden ayrıdır)
-2. **Orijinal T3 Code yasak bölgesi:** `$HOME/.t3`, `$HOME/.t3/userdata`, `$HOME/.t3/dev`, `$HOME/Library/Application Support/t3code-v2` ve `/Applications/T3 Code (Nightly).app` asla hedeflenmez.
+2. **Orijinal T3 Code yasak bölgesi:** `$HOME/.t3`, `$HOME/.t3/userdata`, `$HOME/.t3/dev`, `$HOME/Library/Application Support/t3code-v2` ve `/Applications/T3 Code (Nightly).app` dosyalarına doğrudan dokunulmaz, `t3 pair` CLI'ı Nightly DB'sine karşı çalıştırılmaz. **İzinli tek istisna (Aşama 2):** Fork arayüzü, T3 Code'un resmi eşleştirme akışıyla çalışan yerel Nightly sunucusuna yalnızca salt-istemci (client-only) olarak `http://127.0.0.1:3773` üzerinden bağlanabilir (veritabanını yalnızca Nightly açar).
 3. **Paylaşılan ajan hesapları:** Fork verileri (thread'ler, DB, ayarlar) izoledir; ancak makinedeki CLI/ACP oturumları (`~/.claude`, `~/.codex`, `agy`) ortak kullanılır.
 4. **Temiz kapatma:** Fork `dev:desktop` modunda çalışırken yalnızca uygulama penceresini kapatmak arka plan Vite/Electron süreçlerini durdurmaz; tamamen kapatmak için başlatıcı Terminal penceresinde `Ctrl+C` kullanılmalıdır.
 5. **Yasaklı komutlar:**

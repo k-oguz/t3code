@@ -15,10 +15,13 @@ import {
 } from "../components/ui/dialog";
 
 type SectionNameRequest = {
+  readonly id: number;
   readonly mode: "create" | "rename";
   readonly initialName: string;
   readonly resolve: (name: string | null) => void;
 };
+
+let nextSectionNameRequestId = 0;
 
 const useSectionNameRequest = create<{ request: SectionNameRequest | null }>(() => ({
   request: null,
@@ -29,9 +32,11 @@ export function requestCustomSectionName(options: {
   readonly initialName?: string;
 }): Promise<string | null> {
   useSectionNameRequest.getState().request?.resolve(null);
+  const id = ++nextSectionNameRequestId;
   return new Promise((resolve) =>
     useSectionNameRequest.setState({
       request: {
+        id,
         mode: options.mode,
         initialName: options.initialName ?? "",
         resolve,
@@ -51,7 +56,11 @@ export function CustomSectionNameDialogHost() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- resolves any pending dialog promise when the sidebar unmounts
   useEffect(() => () => finish(null), []);
   return request ? (
-    <CustomSectionNameDialog mode={request.mode} initialName={request.initialName} />
+    <CustomSectionNameDialog
+      key={request.id}
+      mode={request.mode}
+      initialName={request.initialName}
+    />
   ) : null;
 }
 

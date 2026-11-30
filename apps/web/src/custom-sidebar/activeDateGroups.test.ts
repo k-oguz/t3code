@@ -174,9 +174,9 @@ describe("activeDateGroups", () => {
     const items: SidebarListItem[] = [
       { kind: "marker", marker: "pinned-header" },
       { kind: "thread", key: "pin-1", section: "pinned" },
+      { kind: "marker", marker: "pinned-divider" },
       { kind: "marker", marker: "working-header" },
       { kind: "thread", key: "work-1", section: "working" },
-      { kind: "marker", marker: "pinned-divider" },
       { kind: "marker", marker: "active-placeholder" },
       { kind: "marker", marker: "date-today" },
       { kind: "thread", key: "act-today", section: "active" },
@@ -197,10 +197,12 @@ describe("activeDateGroups", () => {
       activeOrder: ["act-today", "act-yest", "pin-1"],
     });
     expect(resolveSidebarDropTarget(items, "act-today", "work-1")).toBeNull();
-    expect(
-      resolveSidebarDropTarget(items, "act-today", sidebarMarkerId("working-header")),
-    ).toBeNull();
+    // Dragging down onto working-header lands inside Working (null); dragging up lands above
+    // working-header (below pinned-divider), which resolves to active (never pinned).
     expect(resolveSidebarDropTarget(items, "pin-1", sidebarMarkerId("working-header"))).toBeNull();
+    expect(
+      resolveSidebarDropTarget(items, "act-today", sidebarMarkerId("working-header"))?.section,
+    ).toBe("active");
     expect(resolveSidebarDropTarget(items, "act-today", sidebarMarkerId("settled-header"))).toEqual(
       {
         section: "settled",

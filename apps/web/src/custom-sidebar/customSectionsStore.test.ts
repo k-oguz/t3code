@@ -15,7 +15,7 @@ import {
   customSectionMarker,
   deleteCustomSection,
   EMPTY_CUSTOM_SECTIONS_STATE,
-  moveCustomSection,
+  moveCustomSectionNextTo,
   removeThreadsFromSection,
   renameCustomSection,
   toggleCustomSectionExpanded,
@@ -58,10 +58,16 @@ describe("customSectionsStore", () => {
     expect(state.sections[0]?.expanded).toBe(true);
     expect(state.threadSectionByKey["env:t3"]).toBe("s1");
 
-    // Rename & reorder
+    // Rename & reorder across hidden sections (M4)
+    state = createSectionAndAssign(state, "Hidden Empty", [], nextId);
     state = renameCustomSection(state, "s1", "Backlog");
     expect(state.sections[0]?.name).toBe("Backlog");
-    state = moveCustomSection(state, "s2", "up");
+    state = moveCustomSectionNextTo(state, "s3", "s1", "before");
+    expect(state.sections.map((s) => s.id)).toEqual(["s3", "s1", "s2"]);
+    state = moveCustomSectionNextTo(state, "s3", "s2", "after");
+    expect(state.sections.map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
+    state = deleteCustomSection(state, "s3");
+    state = moveCustomSectionNextTo(state, "s2", "s1", "before");
     expect(state.sections.map((s) => s.id)).toEqual(["s2", "s1"]);
 
     // Removing a thread from section returns it to normal date buckets.
@@ -135,12 +141,13 @@ describe("customSectionsStore", () => {
       { kind: "marker", marker: "settled-placeholder" },
     ];
 
-    // Dragging a custom-section thread up to Pinned pins it; dragging onto Working is rejected.
+    // Dragging down onto working-header lands inside Working (null); dragging up lands in active (never pinned).
     expect(resolveSidebarDropTarget(items, "sec-1", "pin-1")?.section).toBe("pinned");
     expect(resolveSidebarDropTarget(items, "sec-1", "work-1")).toBeNull();
+    expect(resolveSidebarDropTarget(items, "pin-1", sidebarMarkerId("working-header"))).toBeNull();
     expect(
-      resolveSidebarDropTarget(items, "today-1", sidebarMarkerId("working-header")),
-    ).toBeNull();
+      resolveSidebarDropTarget(items, "today-1", sidebarMarkerId("working-header"))?.section,
+    ).toBe("active");
     expect(resolveSidebarDropTarget(items, "pin-1", "today-1")?.section).toBe("active");
 
     let top = 0;

@@ -33,8 +33,10 @@ export interface ActiveCustomSectionGroup {
   readonly id: string;
   readonly marker: CustomSectionMarker;
   readonly name: string;
-  readonly index: number;
-  readonly total: number;
+  readonly visibleIndex: number;
+  readonly visibleTotal: number;
+  readonly prevVisibleId: string | null;
+  readonly nextVisibleId: string | null;
   readonly expanded: boolean;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly visibleThreads: readonly EnvironmentThreadShell[];
@@ -123,11 +125,13 @@ export function useCustomActiveShelves(input: {
     }
   }
 
-  const totalDefinedSections = customSections.state.sections.length;
   const activeCustomSections: ActiveCustomSectionGroup[] = [];
   if (enabled) {
-    for (let index = 0; index < customSections.state.sections.length; index += 1) {
-      const definition = customSections.state.sections[index]!;
+    const populated: Array<{
+      readonly definition: (typeof customSections.state.sections)[number];
+      readonly sortedThreads: readonly EnvironmentThreadShell[];
+    }> = [];
+    for (const definition of customSections.state.sections) {
       const rawThreads = threadsBySectionId.get(definition.id);
       if (!rawThreads || rawThreads.length === 0) continue;
       const sortedThreads = rawThreads
@@ -140,12 +144,19 @@ export function useCustomActiveShelves(input: {
           (left, right) => right.activityMs - left.activityMs || left.rowIndex - right.rowIndex,
         )
         .map((entry) => entry.thread);
+      populated.push({ definition, sortedThreads });
+    }
+    for (let visibleIndex = 0; visibleIndex < populated.length; visibleIndex += 1) {
+      const { definition, sortedThreads } = populated[visibleIndex]!;
       activeCustomSections.push({
         id: definition.id,
         marker: customSectionMarker(definition.id),
         name: definition.name,
-        index,
-        total: totalDefinedSections,
+        visibleIndex,
+        visibleTotal: populated.length,
+        prevVisibleId: visibleIndex > 0 ? populated[visibleIndex - 1]!.definition.id : null,
+        nextVisibleId:
+          visibleIndex < populated.length - 1 ? populated[visibleIndex + 1]!.definition.id : null,
         expanded: definition.expanded,
         threads: sortedThreads,
         visibleThreads: definition.expanded ? sortedThreads : routeOnly(sortedThreads),
@@ -227,7 +238,7 @@ export function useCustomActiveShelves(input: {
       expandSection: customSections.expandSection,
       renameSection: customSections.renameSection,
       deleteSection: customSections.deleteSection,
-      moveSection: customSections.moveSection,
+      moveSectionNextTo: customSections.moveSectionNextTo,
     },
   };
 }

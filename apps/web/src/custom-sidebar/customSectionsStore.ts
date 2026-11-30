@@ -156,19 +156,30 @@ export function deleteCustomSection(
   };
 }
 
-export function moveCustomSection(
+export function moveCustomSectionNextTo(
   state: CustomSectionsState,
   sectionId: string,
-  direction: "up" | "down",
+  targetSectionId: string,
+  place: "before" | "after",
 ): CustomSectionsState {
-  const index = state.sections.findIndex((section) => section.id === sectionId);
-  if (index === -1) return state;
-  const targetIndex = direction === "up" ? index - 1 : index + 1;
-  if (targetIndex < 0 || targetIndex >= state.sections.length) return state;
-  const next = [...state.sections];
-  const [moved] = next.splice(index, 1);
-  next.splice(targetIndex, 0, moved!);
-  return { ...state, sections: next };
+  if (sectionId === targetSectionId) return state;
+  const fromIndex = state.sections.findIndex((section) => section.id === sectionId);
+  if (fromIndex === -1) return state;
+  const withoutMoved = state.sections.filter((section) => section.id !== sectionId);
+  const targetIndex = withoutMoved.findIndex((section) => section.id === targetSectionId);
+  if (targetIndex === -1) return state;
+  const insertAt = place === "before" ? targetIndex : targetIndex + 1;
+  withoutMoved.splice(insertAt, 0, state.sections[fromIndex]!);
+  return { ...state, sections: withoutMoved };
+}
+
+export function insertMoveToSectionMenuItem<TId extends string>(
+  baseItems: readonly ContextMenuItem<TId>[],
+  sectionItem: ContextMenuItem<CustomSectionContextActionId>,
+): ContextMenuItem<TId | CustomSectionContextActionId>[] {
+  const archiveIdx = baseItems.findIndex((item) => item.id === "archive" || item.id === "delete");
+  if (archiveIdx === -1) return [...baseItems, sectionItem];
+  return [...baseItems.slice(0, archiveIdx), sectionItem, ...baseItems.slice(archiveIdx)];
 }
 
 export const CUSTOM_SECTION_ACTION_NEW = "custom-section:new";
@@ -294,7 +305,7 @@ export function useCustomSectionsStore() {
       setState((current) => renameCustomSection(current, sectionId, name)),
     deleteSection: (sectionId: string) =>
       setState((current) => deleteCustomSection(current, sectionId)),
-    moveSection: (sectionId: string, direction: "up" | "down") =>
-      setState((current) => moveCustomSection(current, sectionId, direction)),
+    moveSectionNextTo: (sectionId: string, targetSectionId: string, place: "before" | "after") =>
+      setState((current) => moveCustomSectionNextTo(current, sectionId, targetSectionId, place)),
   };
 }

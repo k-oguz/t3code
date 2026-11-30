@@ -23,7 +23,7 @@ const ACTIVE_DATE_MARKER_SET: ReadonlySet<string> = new Set(
   ACTIVE_DATE_BUCKET_IDS.map((id): ActiveDateMarker => `date-${id}`),
 );
 
-function activeDateMarker(id: ActiveDateBucketId): ActiveDateMarker {
+export function activeDateMarker(id: ActiveDateBucketId): ActiveDateMarker {
   return `date-${id}`;
 }
 
@@ -63,13 +63,54 @@ export interface ActiveDateGroup<T> {
 }
 
 const MS_PER_DAY = 86_400_000;
+const SHORT_DATE_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
 
-export function resolveActiveThreadActivityMs(thread: ActiveDateThreadInput): number {
+function resolveHostDateLocale(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  const raw = window.desktopBridge?.getSystemLocale()?.trim();
+  if (!raw) return undefined;
+  try {
+    Intl.DateTimeFormat.supportedLocalesOf([raw]);
+    return raw;
+  } catch {
+    return undefined;
+  }
+}
+
+const HOST_DATE_LOCALE = resolveHostDateLocale();
+
+function getShortDateFormatter(locale: string | undefined): Intl.DateTimeFormat {
+  const effectiveLocale = locale ?? HOST_DATE_LOCALE;
+  const cacheKey = effectiveLocale ?? "";
+  const cached = SHORT_DATE_FORMATTER_CACHE.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const formatter = new Intl.DateTimeFormat(effectiveLocale, {
+    month: "short",
+    day: "numeric",
+  });
+  SHORT_DATE_FORMATTER_CACHE.set(cacheKey, formatter);
+  return formatter;
+}
+
+// `minuteTick` emits `YYYY-MM-DDTHH:mm` in UTC without a trailing `Z`; ES `Date.parse`
+// would treat a zone-less string as local time and shift day boundaries by the TZ offset.
+export function parseNowMinuteMs(nowMinute: string): number {
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(nowMinute)) {
+    return Date.parse(nowMinute);
+  }
+  return Date.parse(nowMinute.length === 16 ? `${nowMinute}:00Z` : `${nowMinute}Z`);
+}
+
+export function resolveActiveThreadActivityMs<T extends ActiveDateThreadInput>(
+  thread: T,
+  observedReturnAt?: (thread: T) => number | undefined,
+): number {
   const activityIso = resolveThreadActivityTimestamp(thread);
   return Math.max(
     toSortableTimestamp(activityIso ?? undefined) ?? 0,
     toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,
     toSortableTimestamp(thread.createdAt) ?? 0,
+    observedReturnAt?.(thread) ?? 0,
   );
 }
 
@@ -110,10 +151,7 @@ export function formatActiveDateBucketLabel(
       const offset = bucketId === "day-2" ? 2 : 3;
       const now = new Date(options.nowMs);
       const dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
-      return new Intl.DateTimeFormat(options.locale || undefined, {
-        month: "short",
-        day: "numeric",
-      }).format(dayDate);
+      return getShortDateFormatter(options.locale).format(dayDate);
     }
     case "last-week":
       return options.labels.lastWeek;
@@ -128,6 +166,7 @@ export function groupActiveThreadsByDate<T extends ActiveDateThreadInput>(
     readonly nowMs: number;
     readonly locale?: string | undefined;
     readonly labels: ActiveDateBucketLabels;
+    readonly observedReturnAt?: ((thread: T) => number | undefined) | undefined;
   },
 ): readonly ActiveDateGroup<T>[] {
   if (threads.length === 0) return [];
@@ -138,7 +177,7 @@ export function groupActiveThreadsByDate<T extends ActiveDateThreadInput>(
 
   for (let index = 0; index < threads.length; index += 1) {
     const thread = threads[index]!;
-    const activityMs = resolveActiveThreadActivityMs(thread);
+    const activityMs = resolveActiveThreadActivityMs(thread, options.observedReturnAt);
     const bucketId = classifyActiveDateBucket(options.nowMs, activityMs);
     let list = entriesByBucket.get(bucketId);
     if (list === undefined) {
@@ -161,4 +200,34 @@ export function groupActiveThreadsByDate<T extends ActiveDateThreadInput>(
     });
   }
   return groups;
+}
+
+export function resolveCollapsedPinnedDropTarget<
+  TTarget extends {
+    readonly section: "pinned" | "active" | "settled";
+    readonly pinnedOrder: readonly string[];
+  },
+>(input: {
+  readonly target: TTarget | null;
+  readonly activeKey: string;
+  readonly activeSection: string | undefined;
+  readonly pinnedShelfExpanded: boolean;
+  readonly pinnedKeys: readonly string[];
+  readonly visiblePinnedCount: number;
+}): TTarget | null {
+  const { target, activeKey, activeSection, pinnedShelfExpanded, pinnedKeys, visiblePinnedCount } =
+    input;
+  if (target === null) return null;
+  if (
+    target.section === "pinned" &&
+    activeSection !== "pinned" &&
+    !pinnedShelfExpanded &&
+    pinnedKeys.length > visiblePinnedCount
+  ) {
+    return {
+      ...target,
+      pinnedOrder: [activeKey, ...pinnedKeys.filter((key) => key !== activeKey)],
+    };
+  }
+  return target;
 }

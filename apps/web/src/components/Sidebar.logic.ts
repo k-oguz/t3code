@@ -267,6 +267,13 @@ export function resolveSidebarDropTarget(
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
   const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
   if (activeIndex === -1 || overIndex === -1 || items[activeIndex]?.kind !== "thread") return null;
+  const overItem = items[overIndex]!;
+  if (
+    (overItem.kind === "marker" && overItem.marker === "working-header") ||
+    (overItem.kind === "thread" && overItem.section === "working")
+  ) {
+    return null;
+  }
   const moved = items.filter((_, index) => index !== activeIndex);
   moved.splice(overIndex, 0, items[activeIndex]!);
   const section = sectionAtSidebarSlot(moved, overIndex);

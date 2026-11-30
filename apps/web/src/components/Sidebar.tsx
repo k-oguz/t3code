@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { m } from "../i18n/messages";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
@@ -162,11 +162,13 @@ import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import {
-  groupActiveThreadsByDate,
+  activeDateMarker,
+  classifyActiveDateBucket,
   isActiveDateMarker,
-  type ActiveDateBucketId,
+  resolveActiveThreadActivityMs,
+  resolveCollapsedPinnedDropTarget,
 } from "../custom-sidebar/activeDateGroups";
-import { useCustomSidebarShelves } from "../custom-sidebar/useCustomSidebarShelves";
+import { useCustomActiveShelves } from "../custom-sidebar/useCustomSidebarShelves";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
@@ -497,9 +499,6 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
-  const gt = useGT();
-  const locale = useLocale();
-  const customShelves = useCustomSidebarShelves();
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -561,43 +560,28 @@ function useSidebarThreads(input: {
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
   const useCustomActiveLayout = folderGroups === null;
-  const pinnedShelfExpanded = useCustomActiveLayout ? customShelves.isExpanded("pinned") : true;
-  const visiblePinnedThreads = pinnedShelfExpanded
-    ? pinnedThreads
-    : routeThreadOnly(pinnedThreads, shelfRouteThreadKey);
-  const activeDateGroups = useCustomActiveLayout
-    ? groupActiveThreadsByDate(activeThreads, {
-        nowMs: Date.parse(nowMinute),
-        locale,
-        labels: {
-          today: gt("Today", { $context: "sidebar date group" }),
-          yesterday: gt("Yesterday", { $context: "sidebar date group" }),
-          lastWeek: gt("Last Week", { $context: "sidebar date group" }),
-          older: gt("Older", { $context: "sidebar date group" }),
-        },
-      }).map((group) => {
-        const expanded = customShelves.isExpanded(group.id);
-        return {
-          ...group,
-          expanded,
-          visibleThreads: expanded
-            ? group.threads
-            : routeThreadOnly(group.threads, shelfRouteThreadKey),
-        };
-      })
-    : [];
-  const activeDateGroupByMarker = new Map(
-    activeDateGroups.map((group) => [group.marker, group] as const),
-  );
-  const activeDateParentByThreadKey = new Map<string, string>();
-  for (const group of activeDateGroups) {
-    for (const thread of group.visibleThreads) {
-      activeDateParentByThreadKey.set(threadShellKey(thread), `shelf:${group.marker}`);
-    }
-  }
-  const visibleActiveThreads = useCustomActiveLayout
-    ? activeDateGroups.flatMap((group) => group.visibleThreads)
-    : activeThreads;
+  const customActiveShelves = useCustomActiveShelves({
+    enabled: useCustomActiveLayout,
+    nowMinute,
+    pinnedThreads,
+    activeThreads,
+    shelfRouteThreadKey,
+    threadKeyOf: threadShellKey,
+    observedReturnAt: workingShelfEnabled ? inboxReturns.returnedAt : undefined,
+  });
+  const {
+    nowMs: customNowMs,
+    pinnedShelfExpanded,
+    togglePinnedShelf,
+    toggleActiveDateGroup,
+    expandCustomShelf,
+    customShelfExpansionKey,
+    visiblePinnedThreads,
+    visibleActiveThreads,
+    activeDateGroups,
+    activeDateGroupByMarker,
+    activeDateParentByThreadKey,
+  } = customActiveShelves;
   const projectFolders =
     folderGroups === null
       ? null
@@ -671,10 +655,12 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
+    customNowMs,
     pinnedShelfExpanded,
-    togglePinnedShelf: () => customShelves.toggleShelf("pinned"),
-    toggleActiveDateGroup: (id: ActiveDateBucketId) => customShelves.toggleShelf(id),
-    customShelfExpansionKey: customShelves.expansionKey,
+    togglePinnedShelf,
+    toggleActiveDateGroup,
+    expandCustomShelf,
+    customShelfExpansionKey,
     visiblePinnedThreads,
     activeDateGroups,
     activeDateGroupByMarker,
@@ -1437,9 +1423,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSnoozedShelf,
     workingShelfExpanded,
     toggleWorkingShelf,
+    customNowMs,
     pinnedShelfExpanded,
     togglePinnedShelf,
     toggleActiveDateGroup,
+    expandCustomShelf,
     customShelfExpansionKey,
     visiblePinnedThreads,
     activeDateGroups,
@@ -2213,12 +2201,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activeThreads,
           workingShelfEnabled,
         });
+  const draggedActiveDropBucket = (() => {
+    if (dragState === null || projectFolders !== null) return null;
+    const draggedThread = threadByKey.get(dragState.activeKey);
+    if (draggedThread === undefined) return null;
+    const projected = applySidebarThreadDrop(draggedThread, "active", dragState.occurredAt);
+    return activeDateMarker(
+      classifyActiveDateBucket(
+        customNowMs,
+        resolveActiveThreadActivityMs(
+          projected,
+          workingShelfEnabled ? inboxReturns.returnedAt : undefined,
+        ),
+      ),
+    );
+  })();
   const sidebarSortingStrategy = createSidebarSortingStrategy({
     items: sidebarListItems,
     enabled: !isContextDrag,
     boundaryLabelHeight: SIDEBAR_DRAG_LABEL_HEIGHT,
     settledOrder: draggedSettledOrder,
     ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
+    activeDropBucket: draggedActiveDropBucket,
     settledExpanded: settledShelfExpanded,
     settledVisibleCount,
     routeThreadKey: routeRowThreadKey,
@@ -2227,21 +2231,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const draggedThreadKey = dragState?.activeKey;
   const draggedFromSection = dragState?.activeSection;
   const dragActivationY = dragState?.activationY;
-  const resolveEffectiveDropTarget = (activeKey: string, overId: string) => {
-    const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
-    if (target === null) return null;
-    if (
-      target.section === "pinned" &&
-      !pinnedShelfExpanded &&
-      pinnedThreads.length > visiblePinnedThreads.length
-    ) {
-      return {
-        ...target,
-        pinnedOrder: [activeKey, ...pinnedKeys.filter((key) => key !== activeKey)],
-      };
-    }
-    return target;
-  };
+  const resolveEffectiveDropTarget = (activeKey: string, overId: string) =>
+    resolveCollapsedPinnedDropTarget({
+      target: resolveSidebarDropTarget(sidebarListItems, activeKey, overId),
+      activeKey,
+      activeSection: sectionByThreadKey.get(activeKey),
+      pinnedShelfExpanded,
+      pinnedKeys,
+      visiblePinnedCount: visiblePinnedThreads.length,
+    });
   const dndCollisionDetection = (() => {
     if (draggedThreadKey === undefined || draggedFromSection === undefined)
       return createSidebarCollisionDetection(() => true);
@@ -2265,7 +2263,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             activeOrder: activeKeys,
             activeKeysById,
             activeReorderableKeys: activeReorderableThreadKeys,
-            activeTimeOrdered: workingShelfEnabled || projectFolders === null,
+            activeTimeOrdered: true,
           }).kind !== "none"
         );
       },
@@ -2297,7 +2295,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeOrder: activeKeys,
       activeKeysById,
       activeReorderableKeys: activeReorderableThreadKeys,
-      activeTimeOrdered: workingShelfEnabled || projectFolders === null,
+      activeTimeOrdered: true,
     });
     if (plan.kind === "none") return;
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
@@ -2321,11 +2319,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
     )
       return;
+    const dropOccurredAt = new Date().toISOString();
+    if (plan.kind === "pin") {
+      expandCustomShelf("pinned");
+    } else if (plan.kind === "move-active") {
+      const projected = applySidebarThreadDrop(activeThread, "active", dropOccurredAt);
+      expandCustomShelf(
+        classifyActiveDateBucket(
+          customNowMs,
+          resolveActiveThreadActivityMs(
+            projected,
+            workingShelfEnabled ? inboxReturns.returnedAt : undefined,
+          ),
+        ),
+      );
+    }
     const drop = {
       key: activeKey,
       sourceSection: activeSection,
       section: target.section,
-      occurredAt: new Date().toISOString(),
+      occurredAt: dropOccurredAt,
       clearsSnooze:
         plan.kind === "pin" ||
         plan.kind === "settle" ||

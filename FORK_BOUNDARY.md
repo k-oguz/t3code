@@ -37,8 +37,8 @@ Bu dosya ve klasörler yalnızca bu fork'a aittir; upstream güncellemelerinde k
 
 Upstream dosyalarda yalnızca aşağıdaki minimal noktalara dokunulabilir. Bunun dışında bir upstream dosyasında çakışma çıkarsa otomatik varsayım yapma, dur ve bildir:
 
-- _(Henüz hiçbir upstream dosyası değiştirilmedi.)_
-- Planlanan tek temas noktası: `apps/web/src/components/AppSidebarLayout.tsx` (özel sidebar / orijinal sidebar geçiş kancası — stok sidebar toggle'ı korunarak, mümkün olduğunca orijinal `SidebarThreadRow` ve aksiyonları yeniden kullanılarak).
+- `apps/desktop/src/window/DesktopWindow.ts` (1 satır: `dev:desktop` açılışında otomatik DevTools penceresini yalnızca `T3CODE_OPEN_DEVTOOLS=1` verildiğinde açacak şekilde koruma)
+- Planlanan sidebar temas noktası: `apps/web/src/components/AppSidebarLayout.tsx` (özel sidebar / orijinal sidebar geçiş kancası — stok sidebar toggle'ı korunarak, mümkün olduğunca orijinal `SidebarThreadRow` ve aksiyonları yeniden kullanılarak).
 
 ## Güncelleme Yöntemi
 

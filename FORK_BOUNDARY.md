@@ -12,14 +12,18 @@ Bu dosya, bu kişisel T3 Code fork'unun upstream (`pingdotgg/t3code`) ile çakı
 
 ## İzolasyon ve Güvenlik Kuralları
 
-1. **İzole veri klasörü:** Bu fork her zaman `--home-dir "$HOME/.t3-custom"` ile çalıştırılır.
-2. **Orijinal T3 Code yasak bölgesi:** `$HOME/.t3`, `$HOME/.t3/userdata`, `$HOME/.t3/dev` ve `/Applications/T3 Code (Nightly).app` asla hedeflenmez.
-3. **Yasaklı komutlar:**
+1. **İzole veri yolları (ikisi birlikte yedeklenir):**
+   - Backend verisi: `$HOME/.t3-custom` (`--home-dir "$HOME/.t3-custom"` ile zorunlu)
+   - Electron renderer profili (`localStorage` / `IndexedDB`): `$HOME/Library/Application Support/t3code-dev` (orijinal Nightly'nin `t3code-v2` profilinden ayrıdır)
+2. **Orijinal T3 Code yasak bölgesi:** `$HOME/.t3`, `$HOME/.t3/userdata`, `$HOME/.t3/dev`, `$HOME/Library/Application Support/t3code-v2` ve `/Applications/T3 Code (Nightly).app` asla hedeflenmez.
+3. **Paylaşılan ajan hesapları:** Fork verileri (thread'ler, DB, ayarlar) izoledir; ancak makinedeki CLI/ACP oturumları (`~/.claude`, `~/.codex`, `agy`) ortak kullanılır.
+4. **Temiz kapatma:** Fork `dev:desktop` modunda çalışırken yalnızca uygulama penceresini kapatmak arka plan Vite/Electron süreçlerini durdurmaz; tamamen kapatmak için başlatıcı Terminal penceresinde `Ctrl+C` kullanılmalıdır.
+5. **Yasaklı komutlar:**
    - `vp run start:desktop` (varsayılan `~/.t3/userdata` veritabanına bağlanabilir)
-   - `vp run dist:desktop:*` (ayrı App ID / profile / hardcoded home uygulanmadan çalıştırılamaz)
+   - `vp run dist:desktop:*` (ayrı App ID / profil / hardcoded home uygulanmadan çalıştırılamaz)
    - `git push --force` / `--force-with-lease`
-4. **Düzenleme ortamı:** Bu fork üzerinde kod değişikliği ve güncelleme işleri fork'un kendi içinden değil, orijinal T3 Code Nightly veya harici bir terminal üzerinden yapılmalıdır (`dev:desktop` dosya değişince kendini yeniden başlatır).
-5. **Veritabanı kuralı:** T3 Code'un SQLite şemasına asla kolon/tablo eklenmez. Özel sidebar organizasyon verisi (klasörler, gruplar, sıralama) ayrı bir katmanda, `environmentId + threadId` anahtarıyla ve JSON dışa aktarım destekli saklanır.
+6. **Düzenleme ortamı:** Bu fork üzerinde kod değişikliği ve güncelleme işleri fork'un kendi içinden değil, orijinal T3 Code Nightly veya harici bir terminal üzerinden yapılmalıdır (`dev:desktop` dosya değişince kendini yeniden başlatır).
+7. **Veritabanı kuralı:** T3 Code'un SQLite şemasına asla kolon/tablo eklenmez. Özel sidebar organizasyon verisi (klasörler, gruplar, sıralama) ayrı bir katmanda, `environmentId + threadId` anahtarıyla ve JSON dışa aktarım destekli saklanır.
 
 ## İzinli Özel Dosyalar (Fork'a Ait)
 
@@ -40,8 +44,9 @@ Upstream dosyalarda yalnızca aşağıdaki minimal noktalara dokunulabilir. Bunu
 
 Güncelleme için yerel `t3code-fork-sync` skill'ini kullan:
 
-1. Kod tag'i (`backup/pre-sync-...`) + `$HOME/.t3-custom` yedeği al.
-2. Geçici `sync/` worktree'sinde hedeflenen Nightly tag'ini merge et.
-3. Upstream sidebar diff kontrolü yap (`Sidebar*`, `AppSidebarLayout.tsx`).
-4. `vp i`, `vp run check:changed`, `@t3tools/web` build ve geçici `--home-dir` ile `--dry-run` izolasyon kontrolünü geçir.
-5. Ancak hepsi geçerse `custom-sidebar` dalına al.
+1. Fork'un kapalı olduğunu `$HOME/.t3-custom/userdata/dev-runner-owner.txt` PID kontrolüyle doğrula.
+2. Kod tag'i (`backup/pre-sync-...`) + `$HOME/.t3-custom` + `t3code-dev` yedeklerini al.
+3. Geçici `sync/` worktree'sinde hedeflenen Nightly tag'ini merge et.
+4. Upstream sidebar diff kontrolü yap (`Sidebar*`, `AppSidebarLayout.tsx`).
+5. `vp i`, `vp run check:changed`, `@t3tools/web` build ve geçici `--home-dir` ile birebir `baseDir=` izolasyon kontrolünü geçir.
+6. Ancak hepsi geçerse `custom-sidebar` dalına al.

@@ -12,12 +12,12 @@ export function HighlighterLabel({ children }: { children: ReactNode }) {
         preserveAspectRatio="none"
         className="absolute inset-x-0 bottom-0.5 -z-10 h-2 w-full"
       >
-        {/* Amber stays readable under both label colors; the dark stroke is fainter so white text keeps its contrast. */}
+        {/* Dark themes tint their sidebars (Ocean, Ember, Iris…); a near-opaque deeper amber keeps one honey tone on all of them under white text. */}
         <path className="dark:hidden" fill="var(--color-amber-300)" fillOpacity={0.7} d={STROKE} />
         <path
           className="hidden dark:block"
-          fill="var(--color-amber-400)"
-          fillOpacity={0.34}
+          fill="var(--color-amber-600)"
+          fillOpacity={0.8}
           d={STROKE}
         />
       </svg>

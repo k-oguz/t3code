@@ -1,4 +1,5 @@
 import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -396,6 +397,9 @@ function bindFirstRevealTrigger(
 /** @public */
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const openDevToolsOnStart = yield* Config.Boolean("T3CODE_OPEN_DEVTOOLS").pipe(
+    Config.withDefault(false),
+  );
   const desktopState = yield* DesktopState.DesktopState;
   const assets = yield* DesktopAssets.DesktopAssets;
   const electronMenu = yield* ElectronMenu.ElectronMenu;
@@ -1088,7 +1092,7 @@ export const make = Effect.gen(function* () {
       },
     );
     loadApplication();
-    if (environment.isDevelopment && process.env.T3CODE_OPEN_DEVTOOLS === "1") {
+    if (environment.isDevelopment && openDevToolsOnStart) {
       window.webContents.openDevTools({ mode: "detach" });
     }
 

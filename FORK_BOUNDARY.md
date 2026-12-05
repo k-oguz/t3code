@@ -42,7 +42,7 @@ Upstream dosyalarda yalnızca aşağıdaki minimal noktalara dokunulabilir. Bunu
   - `apps/web/src/components/Sidebar.tsx` (`useCustomActiveShelves` çağrısı, katlanabilir `Pinned`, özel section'lar + sağ-tık `Move to section` menüsü, `Working`, bold `Today`, `<CustomSectionNameDialogHost />`)
   - `apps/web/src/components/Sidebar.logic.ts` (tarih/section marker tipleri + `Working` drop koruması)
   - `apps/web/src/components/Sidebar.drag.ts` (özel section'lar + üstteki `Working` rafı + 32px `Pinned` başlığı + katlı başlıkları koruyan projeksiyon)
-  - `apps/web/src/components/sidebar/SidebarListMarkers.tsx` (`SidebarSectionHeader` için `pinned-header`, `date-*`, `custom-section:*`, `prominent` ve `onContextMenu` desteği)
+  - `apps/web/src/components/sidebar/SidebarListMarkers.tsx` (`SidebarSectionHeader` için `pinned-header`, `date-*`, `custom-section:*`, `prominent` ve `onContextMenu` desteği; `prominent` başlık kalın + `custom-sidebar/HighlighterLabel` fosforlu kalem vurgusu alır — Pinned, Working, Today)
   - `apps/web/src/components/ui/collapsible-section-header.tsx` (`strong` tonu — bold `Today` başlığı için)
   - `apps/web/src/i18n/translations/*.json` (özel sidebar etiketlerinin minimal katalog girişleri)
 

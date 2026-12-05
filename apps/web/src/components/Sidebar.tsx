@@ -4062,6 +4062,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 count={pinnedThreads.length}
                                 dragging={from !== null}
                                 isDropTarget={dragTargetSection === "pinned"}
+                                prominent
                                 toggle={{
                                   expanded: pinnedShelfExpanded,
                                   onToggle: togglePinnedShelf,
@@ -4115,6 +4116,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(projectFolders !== null && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Working`}
                               count={workingThreads.length}
+                              prominent={projectFolders === null}
                               toggle={{
                                 expanded: workingShelfExpanded,
                                 onToggle: toggleWorkingShelf,

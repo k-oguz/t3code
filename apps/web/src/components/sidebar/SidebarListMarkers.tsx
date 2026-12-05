@@ -10,6 +10,7 @@ import {
 } from "../Sidebar.logic";
 import type { ActiveDateMarker } from "../../custom-sidebar/activeDateGroups";
 import type { CustomSectionMarker } from "../../custom-sidebar/customSectionsStore";
+import { HighlighterLabel } from "../../custom-sidebar/HighlighterLabel";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -163,7 +164,11 @@ export function SidebarSectionHeader(props: {
         data-testid={`sidebar-${shelf}-shelf-toggle`}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
-        {props.label}
+        {props.prominent && !props.isDropTarget && !props.dragging ? (
+          <HighlighterLabel>{props.label}</HighlighterLabel>
+        ) : (
+          props.label
+        )}
       </CollapsibleSectionHeader>
     </SortableSidebarMarker>
   );

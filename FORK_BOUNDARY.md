@@ -54,7 +54,7 @@ Güncelleme için yerel `t3code-fork-sync` skill'ini kullan:
 2. Kod tag'i (`backup/pre-sync-...`) + `$HOME/.t3-custom` + `t3code-dev` yedeklerini al.
 3. Geçici `sync/` worktree'sinde hedeflenen Nightly tag'ini merge et.
 4. Upstream sidebar diff kontrolü yap (`Sidebar*`, `AppSidebarLayout.tsx`).
-5. `vp i`, `vp run check:changed`, `@t3tools/web` build ve geçici `--home-dir` ile birebir `baseDir=` izolasyon kontrolünü geçir.
+5. `vp i`, yalnızca fork dosyalarına hedefli kontroller (format/lint, web+desktop tip kontrolü, i18n, fork testleri; `check:changed` değil — upstream merge'ünde tüm monorepo testlerini seçip zaman aşımına uğrar), `@t3tools/web` build ve geçici `--home-dir` ile birebir `baseDir=` izolasyon kontrolünü geçir.
 6. Ancak hepsi geçerse `custom-sidebar` dalına al.
 
 ### Bilinen upstream test hataları (fork'tan bağımsız)
@@ -63,5 +63,3 @@ Bu Mac'te upstream'in kendi kodunda 4 Git testi başarısız olur; fork `apps/se
 
 - `GitVcsDriver.test.ts` → `checkpoint bulk staging cleans operation-owned packs after {interrupt,timeout,success}`: test, Git'in büyük dosya paketini belirli bir anda oluşturmasını bekliyor; bu makinedeki yeni Git (Homebrew 2.56 / Apple 2.54) zamanlamasıyla tutmuyor.
 - `GitVcsDriverCore.test.ts` → `runs background Git in its own lane…`: sıraya bağlı (flaky); dosya tek başına çalışınca geçer.
-
-Senkronizasyonda büyük upstream farkı varsa `check:changed` içindeki `vp test` 900 sn sınırına takılabilir; o durumda sidebar + değişen fork dosyalarının testlerini ayrıca çalıştır.

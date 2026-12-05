@@ -172,10 +172,10 @@ export function useCustomActiveShelves(input: {
     ? groupActiveThreadsByDate(dateEligibleActiveThreads, {
         nowMs,
         labels: {
-          today: gt("Today", { $context: "sidebar date group" }),
-          yesterday: gt("Yesterday", { $context: "sidebar date group" }),
-          lastWeek: gt("Last Week", { $context: "sidebar date group" }),
-          older: gt("Older", { $context: "sidebar date group" }),
+          today: gt({ context: "sidebar date group" })`Today`,
+          yesterday: gt({ context: "sidebar date group" })`Yesterday`,
+          lastWeek: gt({ context: "sidebar date group" })`Last Week`,
+          older: gt({ context: "sidebar date group" })`Older`,
         },
         observedReturnAt,
       }).map((group) => {

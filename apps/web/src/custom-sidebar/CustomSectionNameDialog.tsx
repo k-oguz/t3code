@@ -111,7 +111,7 @@ function CustomSectionNameDialog(props: {
                 autoFocus
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder={gt("e.g. Later, Problems, UI")}
+                placeholder={gt`e.g. Later, Problems, UI`}
               />
             </div>
           </DialogPanel>

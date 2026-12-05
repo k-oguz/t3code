@@ -117,9 +117,9 @@ export function useCustomSectionMenus(input: {
       currentSectionIds,
       allInSameSectionId,
       labels: {
-        moveToSection: gt("Move to section"),
-        newSection: gt("New section"),
-        removeFromSection: gt("Remove from section"),
+        moveToSection: gt`Move to section`,
+        newSection: gt`New section`,
+        removeFromSection: gt`Remove from section`,
       },
     });
   };
@@ -197,10 +197,10 @@ export function useCustomSectionMenus(input: {
               index: section.visibleIndex,
               total: section.visibleTotal,
               labels: {
-                rename: gt("Rename section"),
-                moveUp: gt("Move up"),
-                moveDown: gt("Move down"),
-                deleteSection: gt("Delete section"),
+                rename: gt`Rename section`,
+                moveUp: gt`Move up`,
+                moveDown: gt`Move down`,
+                deleteSection: gt`Delete section`,
               },
             }),
             position,

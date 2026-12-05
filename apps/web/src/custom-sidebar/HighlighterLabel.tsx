@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+const STROKE =
+  "M2 3.2C25 1.8 60 2.6 98 1.6c1.5 2.4 1 5.4-.5 7C65 9.2 30 8.4 1.5 9.3.4 7 .6 5 2 3.2Z";
+
 export function HighlighterLabel({ children }: { children: ReactNode }) {
   return (
     <span className="relative isolate px-0.5">
@@ -7,11 +10,15 @@ export function HighlighterLabel({ children }: { children: ReactNode }) {
         aria-hidden
         viewBox="0 0 100 10"
         preserveAspectRatio="none"
-        className="absolute inset-x-0 bottom-0.5 -z-10 h-2 w-full text-primary/35 dark:text-primary/55"
+        className="absolute inset-x-0 bottom-0.5 -z-10 h-2 w-full"
       >
+        {/* Amber stays readable under both label colors; the dark stroke is fainter so white text keeps its contrast. */}
+        <path className="dark:hidden" fill="var(--color-amber-300)" fillOpacity={0.7} d={STROKE} />
         <path
-          fill="currentColor"
-          d="M2 3.2C25 1.8 60 2.6 98 1.6c1.5 2.4 1 5.4-.5 7C65 9.2 30 8.4 1.5 9.3.4 7 .6 5 2 3.2Z"
+          className="hidden dark:block"
+          fill="var(--color-amber-400)"
+          fillOpacity={0.34}
+          d={STROKE}
         />
       </svg>
       {children}

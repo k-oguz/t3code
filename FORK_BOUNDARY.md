@@ -7,8 +7,8 @@ Bu dosya, bu kişisel T3 Code fork'unun upstream (`pingdotgg/t3code`) ile çakı
 - **Upstream:** `https://github.com/pingdotgg/t3code`
 - **Aktif özel dal:** `custom-sidebar`
 - **Temiz upstream aynası dalı:** `main` (bu dala asla özel commit atma)
-- **Son Senkronize Edilen Tag:** `v0.1.14-nightly.20261205.5772`
-- **Son Senkronizasyon Tarihi:** `2026-12-05`
+- **Son Senkronize Edilen Tag:** `v0.1.15-nightly.20261207.5851`
+- **Son Senkronizasyon Tarihi:** `2026-12-07`
 
 ## İzolasyon ve Güvenlik Kuralları
 
@@ -40,7 +40,7 @@ Upstream dosyalarda yalnızca aşağıdaki minimal noktalara dokunulabilir. Bunu
 - `apps/desktop/src/window/DesktopWindow.ts` (`dev:desktop` açılışında otomatik DevTools penceresini yalnızca `T3CODE_OPEN_DEVTOOLS=1` verildiğinde açar; değer `effect/Config` ile okunur, `process.env` ile değil — `processEnvInEffect` kuralı)
 - Aktif sidebar akordeon + gün gruplama + özel section kancaları (Boring Sidebar'a dokunmadan, stok `SidebarThreadRow` ve `CollapsibleSectionHeader` yeniden kullanılarak; aktif raflar tarih sıralı olduğundan manuel Active içi sıralama devre dışıdır):
   - `apps/web/src/components/Sidebar.tsx` (`useCustomActiveShelves` çağrısı, katlanabilir `Pinned`, özel section'lar + sağ-tık `Move to section` menüsü, `Working`, bold `Today`, `<CustomSectionNameDialogHost />`)
-  - `apps/web/src/components/Sidebar.logic.ts` (tarih/section marker tipleri + `Working` drop koruması)
+  - `apps/web/src/components/Sidebar.logic.ts` (tarih/section marker tipleri + `Working` drop koruması + `planSidebarThreadDrop`'taki `activeTimeOrdered` seçeneği; upstream v0.1.15'te Active'i elle sıralanabilir yaptı, fork tarih gruplarında bunu kapalı tutar)
   - `apps/web/src/components/Sidebar.drag.ts` (özel section'lar + üstteki `Working` rafı + 32px `Pinned` başlığı + katlı başlıkları koruyan projeksiyon)
   - `apps/web/src/components/sidebar/SidebarListMarkers.tsx` (`SidebarSectionHeader` için `pinned-header`, `date-*`, `custom-section:*`, `prominent` ve `onContextMenu` desteği; `prominent` başlık kalın + `custom-sidebar/HighlighterLabel` fosforlu kalem vurgusu alır — Pinned, Working, Today)
   - `apps/web/src/components/ui/collapsible-section-header.tsx` (`strong` tonu — bold `Today` başlığı için)

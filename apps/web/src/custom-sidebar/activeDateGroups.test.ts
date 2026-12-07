@@ -44,13 +44,13 @@ function makeThread(
 function buildRects(items: readonly SidebarListItem[]) {
   let top = 0;
   return items.map((item) => {
-    const isZeroHeightMarker =
-      item.kind === "marker" &&
-      (item.marker === "pinned-divider" || item.marker.endsWith("placeholder"));
-    const height = isZeroHeightMarker ? 0 : item.kind === "marker" ? 32 : 60;
+    const isDivider = item.kind === "marker" && item.marker === "pinned-divider";
+    const cancelsGap = isDivider || (item.kind === "marker" && item.marker.endsWith("placeholder"));
+    // The Active divider shows its 24px label while a drag is in progress.
+    const height = isDivider ? 24 : cancelsGap ? 0 : item.kind === "marker" ? 32 : 60;
     const rect = { top, left: 0, width: 280, height, bottom: top + height, right: 280 };
-    // Zero-height markers use `-mb-px` in SidebarListMarkers.tsx to cancel the list's 1px gap.
-    top += isZeroHeightMarker ? 0 : height + 1;
+    // These markers use `-mb-px` in SidebarListMarkers.tsx to cancel the list's 1px gap.
+    top += cancelsGap ? height : height + 1;
     return rect;
   });
 }
@@ -271,7 +271,8 @@ describe("activeDateGroups", () => {
     expect(olderTransform?.scaleY).toBe(1);
     // H2: pin-1 lands in date-yesterday (not date-today), so act-today shifts up while act-yest
     // stays 61px (pin-1 height + 1px gap) further down relative to act-today.
-    expect(todayRowTransform?.y).toBe(-60);
+    // act-today rises by exactly pin-1's row: 60px plus its 1px gap.
+    expect(todayRowTransform?.y).toBe(-61);
     expect((yesterdayRowTransform?.y ?? 0) - (todayRowTransform?.y ?? 0)).toBe(61);
   });
 

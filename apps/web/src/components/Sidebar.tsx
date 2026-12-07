@@ -189,6 +189,7 @@ import {
   resolveDraggedActiveDropBucket,
   useCustomSectionMenus,
 } from "../custom-sidebar/useCustomSectionMenus";
+import { useSectionAutoSettleHolds } from "../custom-sidebar/useSectionAutoSettleHolds";
 import { useCustomActiveShelves } from "../custom-sidebar/useCustomSidebarShelves";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -2648,6 +2649,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const sectionAutoSettleHolds = useSectionAutoSettleHolds({
+    customSectionsState,
+    threadByKey,
+    setThreadAutoSettle,
+  });
+
   const {
     buildMoveToSectionMenuItemForKeys,
     applyCustomSectionAction,
@@ -2655,6 +2662,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useCustomSectionMenus({
     customSectionsState,
     customSectionActions,
+    sectionAutoSettleHolds,
     threadKeyOf: threadShellKey,
     settledThreadKeysRef,
     snoozedThreadKeysRef,

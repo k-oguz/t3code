@@ -20,6 +20,7 @@ import {
   renameCustomSection,
   toggleCustomSectionExpanded,
 } from "./customSectionsStore";
+import { threadsNeedingAutoSettleHold } from "./useSectionAutoSettleHolds";
 
 const MOVE_LABELS = {
   moveToSection: "Move to section",
@@ -176,5 +177,41 @@ describe("customSectionsStore", () => {
       activeNodeRect: rects[1]!,
     });
     expect(collapsedHeaderTransform?.scaleY).toBe(1);
+  });
+});
+
+describe("threadsNeedingAutoSettleHold", () => {
+  const thread = (autoSettleDisabledAt: string | null, archivedAt: string | null = null) => ({
+    autoSettleDisabledAt,
+    archivedAt,
+  });
+
+  it("holds sectioned threads that still auto-settle, once", () => {
+    const state = {
+      sections: [{ id: "s1", name: "Important", expanded: true }],
+      threadSectionByKey: {
+        "env:new": "s1",
+        "env:held": "s1",
+        "env:never": "s1",
+        "env:archived": "s1",
+        "env:orphan": "gone",
+      },
+    };
+    const threadByKey = new Map([
+      ["env:new", thread(null)],
+      ["env:held", thread(null)],
+      ["env:never", thread("2026-12-01T00:00:00.000Z")],
+      ["env:archived", thread(null, "2026-12-01T00:00:00.000Z")],
+      ["env:orphan", thread(null)],
+      ["env:loose", thread(null)],
+    ]);
+
+    const keys = threadsNeedingAutoSettleHold({
+      state,
+      heldKeys: new Set(["env:held"]),
+      threadByKey,
+    }).map(([key]) => key);
+
+    expect(keys).toEqual(["env:new"]);
   });
 });

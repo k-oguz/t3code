@@ -70,6 +70,10 @@ export function useCustomSectionMenus(input: {
       place: "before" | "after",
     ) => void;
   };
+  readonly sectionAutoSettleHolds: {
+    readonly releaseThreads: (threadKeys: readonly string[]) => void;
+    readonly releaseSection: (sectionId: string) => void;
+  };
   readonly threadKeyOf: (thread: EnvironmentThreadShell) => string;
   readonly settledThreadKeysRef: RefObject<ReadonlySet<string>>;
   readonly snoozedThreadKeysRef: RefObject<ReadonlySet<string>>;
@@ -87,6 +91,7 @@ export function useCustomSectionMenus(input: {
   const {
     customSectionsState,
     customSectionActions,
+    sectionAutoSettleHolds,
     threadKeyOf,
     settledThreadKeysRef,
     snoozedThreadKeysRef,
@@ -131,6 +136,7 @@ export function useCustomSectionMenus(input: {
     const targetKeys = targetThreads.map(threadKeyOf);
     if (targetKeys.length === 0) return;
     if (actionId === CUSTOM_SECTION_ACTION_REMOVE) {
+      sectionAutoSettleHolds.releaseThreads(targetKeys);
       customSectionActions.removeThreads(targetKeys);
       return;
     }
@@ -228,6 +234,7 @@ export function useCustomSectionMenus(input: {
             }
             return;
           case "delete":
+            sectionAutoSettleHolds.releaseSection(section.id);
             customSectionActions.deleteSection(section.id);
             return;
         }

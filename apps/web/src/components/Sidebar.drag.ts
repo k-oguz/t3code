@@ -160,7 +160,7 @@ export function createSidebarCollisionDetection(
           const item = items[i]!;
           // Working sits inside this range in the custom layout but never takes drops.
           if (
-            item.kind === "thread" ? item.section === "working" : item.marker === "working-header"
+            item.kind === "marker" ? item.marker === "working-header" : item.section === "working"
           )
             continue;
           const id = sidebarListItemId(item);
@@ -351,10 +351,10 @@ export function createSidebarSortingStrategy(input: {
     const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
     const emitBuckets = (
       bucketMarkers: readonly SidebarListMarker[],
-      byBucket: ReadonlyMap<SidebarListMarker, ThreadItem[]>,
+      byBucket: ReadonlyMap<SidebarListMarker, Row[]>,
       bucketsWithInitialRows: ReadonlySet<SidebarListMarker>,
       extraBucket: SidebarListMarker | undefined,
-      extraRows: readonly ThreadItem[],
+      extraRows: readonly Row[],
     ) => {
       for (const bucketMarker of bucketMarkers) {
         const rows = byBucket.get(bucketMarker) ?? [];
@@ -375,9 +375,9 @@ export function createSidebarSortingStrategy(input: {
     marker("pinned-header");
     projected.push(...groups.pinned);
     if (hasGroupedActiveLayout || workingBeforeDateGroups) {
-      const byCustomBucket = new Map<SidebarListMarker, ThreadItem[]>();
-      const byDateBucket = new Map<SidebarListMarker, ThreadItem[]>();
-      const unbucketed: ThreadItem[] = [];
+      const byCustomBucket = new Map<SidebarListMarker, Row[]>();
+      const byDateBucket = new Map<SidebarListMarker, Row[]>();
+      const unbucketed: Row[] = [];
       for (const item of groups.active) {
         const customBucket = customSectionBucketByKey.get(item.key);
         if (customBucket !== undefined) {

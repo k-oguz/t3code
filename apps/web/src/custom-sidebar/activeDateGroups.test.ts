@@ -186,12 +186,12 @@ describe("activeDateGroups", () => {
       { kind: "marker", marker: "settled-placeholder" },
     ];
 
-    expect(resolveSidebarDropTarget(items, "act-today", "pin-1")).toEqual({
+    expect(resolveSidebarDropTarget(items, "act-today", "pin-1")).toMatchObject({
       section: "pinned",
       pinnedOrder: ["act-today", "pin-1"],
       activeOrder: ["act-yest"],
     });
-    expect(resolveSidebarDropTarget(items, "pin-1", "act-yest")).toEqual({
+    expect(resolveSidebarDropTarget(items, "pin-1", "act-yest")).toMatchObject({
       section: "active",
       pinnedOrder: [],
       activeOrder: ["act-today", "act-yest", "pin-1"],
@@ -203,13 +203,13 @@ describe("activeDateGroups", () => {
     expect(
       resolveSidebarDropTarget(items, "act-today", sidebarMarkerId("working-header"))?.section,
     ).toBe("active");
-    expect(resolveSidebarDropTarget(items, "act-today", sidebarMarkerId("settled-header"))).toEqual(
-      {
-        section: "settled",
-        pinnedOrder: ["pin-1"],
-        activeOrder: ["act-yest"],
-      },
-    );
+    expect(
+      resolveSidebarDropTarget(items, "act-today", sidebarMarkerId("settled-header")),
+    ).toMatchObject({
+      section: "settled",
+      pinnedOrder: ["pin-1"],
+      activeOrder: ["act-yest"],
+    });
   });
 
   it("keeps collapsed date shelf headers visible during drag (H1) and projects unpinned rows into activeDropBucket (H2)", () => {

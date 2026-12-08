@@ -7,8 +7,8 @@ Bu dosya, bu kişisel T3 Code fork'unun upstream (`pingdotgg/t3code`) ile çakı
 - **Upstream:** `https://github.com/pingdotgg/t3code`
 - **Aktif özel dal:** `custom-sidebar`
 - **Temiz upstream aynası dalı:** `main` (bu dala asla özel commit atma)
-- **Son Senkronize Edilen Tag:** `v0.1.15-nightly.20261207.5851`
-- **Son Senkronizasyon Tarihi:** `2026-12-07`
+- **Son Senkronize Edilen Tag:** `v0.1.16-nightly.20261208.5927`
+- **Son Senkronizasyon Tarihi:** `2026-12-09`
 
 ## İzolasyon ve Güvenlik Kuralları
 
